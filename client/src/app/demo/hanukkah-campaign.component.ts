@@ -3,7 +3,6 @@ import { RouterLink } from '@angular/router';
 import { Product, formatAmount, formatPrice, playersLabel } from '../core/models';
 import { GameDurationComponent } from '../ui/game-duration.component';
 import { HanukkahInfo, demoTrack } from './demo.api';
-import { HanukkahCountdownComponent } from './hanukkah-countdown.component';
 
 /** Below this the payment provider is not asked to charge (CouponService.MinimumCharge on the server). */
 const MINIMUM_CHARGE = 1;
@@ -24,38 +23,22 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
 /**
  * "מזמינים עכשיו – ההרפתקה מחכה לכם בחנוכה!": the finish screen of "טעימה מהפורטל" as a pre-order campaign. The games
  * are the site's own list (passed in), the coupon block is the page's own (projected as it is, with its consent and
- * email rules), the countdown counts to the real start of Hanukkah from the server. Every link goes to the game's own
+ * email rules); the Hanukkah dates come from the server. Every link goes to the game's own
  * page and its existing purchase; nothing here prices or sells anything.
  */
 @Component({
   selector: 'px-hanukkah-campaign',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, GameDurationComponent, HanukkahCountdownComponent],
+  imports: [RouterLink, GameDurationComponent],
   template: `
-    <!-- 1. the opening: an antique gold clock, candles and sparks behind the words -->
+    <!-- 1. the opening: a glow, candles and sparks behind the words -->
     <section class="hero" aria-labelledby="campaign-title">
       <div class="scene" aria-hidden="true">
         <div class="glow"></div>
-        <svg class="clock" viewBox="0 0 200 200" [style.--h.deg]="angles.h" [style.--m.deg]="angles.m" [style.--s.deg]="angles.s">
-          <defs>
-            <radialGradient id="pxClockFace" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#21305f"/><stop offset="1" stop-color="#0a1230"/></radialGradient>
-            <linearGradient id="pxClockGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset=".45" stop-color="#e0b95c"/><stop offset="1" stop-color="#8a6420"/></linearGradient>
-          </defs>
-          <circle cx="100" cy="100" r="96" fill="url(#pxClockGold)"/>
-          <circle cx="100" cy="100" r="88" fill="url(#pxClockFace)" stroke="#5c4316" stroke-width="2"/>
-          <circle cx="100" cy="100" r="78" fill="none" stroke="rgba(240,200,110,.35)" stroke-width="1"/>
-          @for (t of ticks; track t.i) {
-            <line x1="100" [attr.y1]="t.big ? 16 : 19" x2="100" y2="24" [attr.stroke-width]="t.big ? 3 : 1.2" stroke="#f2cd6c" [attr.transform]="'rotate(' + t.i * 6 + ' 100 100)'"/>
-          }
-          @for (n of numerals; track n.label) {
-            <text [attr.x]="n.x" [attr.y]="n.y" text-anchor="middle" dominant-baseline="central" class="num">{{ n.label }}</text>
-          }
-          <g class="hand h"><path d="M97 104 L100 52 L103 104 Z" fill="url(#pxClockGold)"/></g>
-          <g class="hand m"><path d="M98 106 L100 32 L102 106 Z" fill="url(#pxClockGold)"/></g>
-          <g class="hand s"><line x1="100" y1="114" x2="100" y2="26" stroke="#ffd98a" stroke-width="1.2"/></g>
-          <circle cx="100" cy="100" r="5" fill="#f2cd6c"/>
-        </svg>
         <svg class="menorah" viewBox="0 0 300 150">
+          <defs>
+            <linearGradient id="pxMenorahGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset=".45" stop-color="#e0b95c"/><stop offset="1" stop-color="#8a6420"/></linearGradient>
+          </defs>
           @for (c of candles(); track c.i) {
             <rect [attr.x]="c.x - 4" [attr.y]="c.top" width="8" [attr.height]="110 - c.top" rx="2" fill="#e9e2f6" opacity=".9"/>
             @if (c.lit) {
@@ -64,7 +47,7 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
               <circle class="halo" [attr.cx]="c.x" [attr.cy]="c.top - 9" r="16" fill="rgba(255,200,90,.22)"/>
             }
           }
-          <path d="M30 110 H270 M150 110 V140 M110 140 H190" stroke="url(#pxClockGold)" stroke-width="6" stroke-linecap="round" fill="none"/>
+          <path d="M30 110 H270 M150 110 V140 M110 140 H190" stroke="url(#pxMenorahGold)" stroke-width="6" stroke-linecap="round" fill="none"/>
         </svg>
         @for (p of sparks; track $index) {
           <i class="spark" [style.left.%]="p.x" [style.top.%]="p.y" [style.animation-delay.s]="p.delay" [style.animation-duration.s]="p.duration" [style.--size.px]="p.size"></i>
@@ -76,9 +59,6 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
         <h2 id="campaign-title" class="headline"><span>פיצחתם את הטעימה –</span> <span>אבל ההרפתקה האמיתית רק מתחילה!</span></h2>
         <p class="sub">{{ festive() ? 'החנוכה הזה הולך להיות הרבה יותר מעניין...' : 'ההרפתקה הבאה שלכם כבר מחכה...' }}</p>
       </div>
-
-      <!-- 2. the countdown to the first candle -->
-      @if (festive()) { <px-hanukkah-countdown class="countdown" [info]="hanukkah()" /> }
 
       <div class="hero-cta">
         <button type="button" class="btn primary big" (click)="scrollTo('games')">{{ festive() ? 'לבחירת משחק לחנוכה' : 'לבחירת משחק' }}</button>
@@ -160,7 +140,7 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
     <section class="trust" aria-label="למה להזמין עכשיו">
       <div class="promise"><span aria-hidden="true">⏳</span><p><b>לא חייבים לשחק מיד</b> שומרים את קוד המשחק ואת קישור הרכישה, ומתחילים כשרוצים.</p></div>
       <div class="promise"><span aria-hidden="true">🧩</span><p><b>חדר בריחה אינטראקטיבי ומאתגר</b> חידות, רמזים ועולמות תלת־ממד.</p></div>
-      <div class="promise"><span aria-hidden="true">👨‍👩‍👧‍👦</span><p><b>עם המשפחה, החברים או הקבוצה</b> {{ groupLine() }}</p></div>
+      <div class="promise"><span aria-hidden="true">👨‍👩‍👧‍👦</span><p><b>עד {{ groupMax() }} שחקנים במשחק עצמו – ואפשרות להקרין על מסך גדול,</b> כך שכל המשפחה תוכל להשתתף יחד בפתרון החידות, ללא הגבלת צופים!</p></div>
     </section>
 
     <!-- the call again, at the bottom -->
@@ -183,12 +163,6 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
     .scene { position:absolute; inset:0; z-index:-1; pointer-events:none; }
     .glow { position:absolute; left:50%; top:38%; width:min(520px, 90vw); aspect-ratio:1; transform: translate(-50%, -50%); border-radius:50%;
       background: radial-gradient(circle, rgba(255,205,110,.30), rgba(255,205,110,.08) 45%, transparent 70%); animation: breathe 4s ease-in-out infinite; }
-    .clock { position:absolute; left:50%; top:34%; width:min(330px, 70vw); transform: translate(-50%, -50%); opacity:.30; filter: drop-shadow(0 0 20px rgba(240,200,110,.45)); }
-    .clock .num { font: 700 13px var(--font-title); fill: #f2cd6c; }
-    .hand { transform-origin: 100px 100px; transform-box: view-box; }
-    .hand.h { transform: rotate(var(--h)); animation: turn-h 43200s linear infinite; }
-    .hand.m { transform: rotate(var(--m)); animation: turn-m 3600s linear infinite; }
-    .hand.s { transform: rotate(var(--s)); animation: turn-s 60s linear infinite; }
     .menorah { position:absolute; bottom: 0; inset-inline-start: 2%; width: clamp(120px, 22vw, 210px); opacity:.55; }
     .flame { transform-origin: center bottom; transform-box: fill-box; animation: flicker 1.6s ease-in-out infinite alternate; }
     .halo { animation: halo 2.4s ease-in-out infinite; }
@@ -202,7 +176,6 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
       animation: sweep 2.2s ease-out .6s both; }
     .headline span { display:inline-block; }
     .sub { margin: 0 0 1rem; font-size: clamp(1.05rem, 3vw, 1.3rem); color: var(--text); font-weight:600; animation: fade 1s ease .5s both; }
-    .countdown { margin-bottom: 1rem; }
     .hero-cta, .row { display:flex; justify-content:center; flex-wrap:wrap; gap:.6rem; }
     .btn.big { font-size: 1.12rem; padding: .75em 1.6em; min-height: 50px; }
 
@@ -271,9 +244,6 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
     @keyframes float { 0% { opacity:0; transform: translateY(10px) } 30% { opacity:.9 } 100% { opacity:0; transform: translateY(-46px) } }
     @keyframes bob { 50% { transform: translateY(-4px) } }
     @keyframes shimmer { to { background-position: -300% 0 } }
-    @keyframes turn-h { to { transform: rotate(calc(var(--h) + 360deg)) } }
-    @keyframes turn-m { to { transform: rotate(calc(var(--m) + 360deg)) } }
-    @keyframes turn-s { to { transform: rotate(calc(var(--s) + 360deg)) } }
     @keyframes halo { 50% { opacity:.45 } }
 
     @media (max-width: 700px) {
@@ -283,12 +253,11 @@ export interface CampaignPick { product: Product; via: 'card' | 'cta' }
       .steps svg { width:34px; height:34px; flex:none; }
       .trust { grid-template-columns: 1fr; }
       .menorah { width: 96px; opacity:.2; bottom: auto; top: 6px; }
-      .clock { width: 62vw; top: 30%; }
       .hero-cta .btn, .final .btn { flex: 1 1 100%; }
       .spark:nth-of-type(n+10) { display:none; }
     }
     @media (prefers-reduced-motion: reduce) {
-      *, .hero, .headline, .sub, .steps li, .steps svg, .game, .cover img, .coupon-area, .glow, .flame, .halo, .hand { animation: none !important; transition: none !important; }
+      *, .hero, .headline, .sub, .steps li, .steps svg, .game, .cover img, .coupon-area, .glow, .flame, .halo { animation: none !important; transition: none !important; }
       .headline { background-position: 0 0; }
       .spark { display:none; }
     }
@@ -322,23 +291,12 @@ export class HanukkahCampaignComponent implements OnInit, AfterViewInit, OnDestr
     const h = this.hanukkah();
     return !!h?.enabled && h.phase !== 'after';
   });
-  groupLine = computed(() => {
-    const list = this.products() ?? [];
-    const max = list.reduce((m, p) => Math.max(m, p.maxPlayers || 0), 0);
-    return max > 1 ? `רכישה אחת לכל הקבוצה – עד ${max} משתתפים, כל אחד מהמכשיר שלו.` : 'רכישה אחת לכל הקבוצה, כל אחד מהמכשיר שלו.';
+  /** The most players a game takes (from the products), 4 when none says. */
+  groupMax = computed(() => {
+    const max = (this.products() ?? []).reduce((m, p) => Math.max(m, p.maxPlayers || 0), 0);
+    return max > 1 ? max : 4;
   });
 
-  /** The clock's hands at the real time when the screen opened (then they keep turning on their own). */
-  readonly angles = (() => {
-    const d = new Date();
-    const s = d.getSeconds(), m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
-    return { h: h * 30, m: m * 6, s: s * 6 };
-  })();
-  readonly ticks = Array.from({ length: 60 }, (_, i) => ({ i, big: i % 5 === 0 }));
-  readonly numerals = ['XII', 'III', 'VI', 'IX'].map((label, k) => {
-    const a = (k * 90 - 90) * (Math.PI / 180);
-    return { label, x: 100 + 64 * Math.cos(a), y: 100 + 64 * Math.sin(a) };
-  });
   /** Nine candles, the shammash in the middle and higher; lit as the night of the holiday (all of them before it). */
   candles = computed(() => {
     const night = this.nightOfHanukkah();
