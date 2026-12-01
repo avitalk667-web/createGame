@@ -181,8 +181,18 @@ export interface TasteSession {
   offer: boolean; product: string | null; checkout: boolean; purchase: string | null; testPurchase: boolean; lastEvent: string; leftPage: boolean; referral: string | null;
 }
 /** The funnel of the free taste in a range of Israel days (GET /api/admin/taste). */
+/** The Hanukkah pre-order campaign on the taste's finish screen (counted once per taste session). */
+export interface TasteHanukkahStats {
+  completed: number; promoViewed: number; countdownViewed: number; cardsViewed: number; cardClicked: number; ctaClicked: number;
+  couponDisplayed: number; couponCopied: number; checkoutStarted: number; purchased: number; revenue: number;
+  couponsIssued: number; couponsRedeemed: number;
+  rates: { gamesShown: number; click: number; checkout: number; purchase: number; overall: number; redemption: number };
+  games: { productId: string; name: string; viewed: number; clicked: number; cta: number }[];
+}
+
 export interface TasteStats {
   range: { from: string; to: string; bucket: 'day' | 'week' | 'month' };
+  hanukkah?: TasteHanukkahStats;
   funnel: {
     impressions: number; clicks: number; started: number; completed: number; offerViewed: number; productClicked: number;
     checkoutStarted: number; purchased: number; testPurchases: number; revenue: number;

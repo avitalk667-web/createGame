@@ -81,6 +81,7 @@ builder.Services.AddScoped<PortalX.Server.Challenge.ChallengeService>();
 builder.Services.AddScoped<PortalX.Server.Demo.DemoService>();
 builder.Services.AddScoped<PortalX.Server.Demo.DemoAdmin>();
 builder.Services.AddScoped<PortalX.Server.Demo.DemoCouponService>();
+builder.Services.AddSingleton<PortalX.Server.Demo.HanukkahPromo>();
 builder.Services.AddScoped<PortalX.Server.Treasure.TreasureService>();
 builder.Services.AddScoped<PortalX.Server.Treasure.TreasureAdmin>();
 builder.Services.AddSingleton(sp => PortalX.Server.Newsletter.NewsletterOptions.FromConfig(sp.GetRequiredService<IConfiguration>()));

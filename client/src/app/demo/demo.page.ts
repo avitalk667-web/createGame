@@ -3,13 +3,13 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, NgZone, O
 import { Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService } from '../core/api.service';
 import { AudioService } from '../core/audio.service';
-import { Product, durationLabel, formatPreviousPrice, formatPrice, playersLabel } from '../core/models';
-import { GameDurationComponent } from '../ui/game-duration.component';
+import { Product } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { JoystickComponent } from '../ui/joystick.component';
 import { DEMO_ITEMS, DEMO_SPOTS, DemoSpot, DemoSpotId } from './demo-content';
 import { pendingCoupon } from '../challenge/challenge.service';
-import { DemoApi, DemoState, TasteCoupon, TasteCouponReply, demoDevice, demoTrack } from './demo.api';
+import { CAMPAIGN_RETURN_KEY, DemoApi, DemoState, HanukkahInfo, TasteCoupon, TasteCouponReply, demoDevice, demoTrack } from './demo.api';
+import { CampaignPick, HanukkahCampaignComponent } from './hanukkah-campaign.component';
 import { DemoGateSceneComponent } from './demo-gate-scene.component';
 import { DemoInspectComponent } from './demo-inspect.component';
 import { DemoKeypadComponent, KeypadStatus } from './demo-keypad.component';
@@ -28,7 +28,7 @@ type ItemId = (typeof DEMO_ITEMS)[number];
 @Component({
   selector: 'px-demo-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, JoystickComponent, DemoGateSceneComponent, DemoInspectComponent, DemoKeypadComponent, DemoFinaleComponent, GameDurationComponent],
+  imports: [RouterLink, JoystickComponent, DemoGateSceneComponent, DemoInspectComponent, DemoKeypadComponent, DemoFinaleComponent, HanukkahCampaignComponent],
   template: `
     <div class="stage" [class.hidden]="phase() === 'gate'"><canvas #canvas aria-label="החדר הנעול בתלת־ממד"></canvas></div>
 
@@ -179,39 +179,40 @@ type ItemId = (typeof DEMO_ITEMS)[number];
     @if (success()) {
       <!-- the end of the taste: once the server recorded the right code there is no way back into the room, only what comes next -->
       <div class="overlay win-bg finish-wrap">
-        <section class="finish" role="dialog" aria-modal="true" aria-labelledby="finish-title">
+        <section class="finish" role="dialog" aria-modal="true" aria-labelledby="campaign-title">
           <div class="rays" aria-hidden="true"></div>
-          <p class="kicker">טעימה מהפורטל · הושלמה</p>
-          <h2 id="finish-title" class="gold-title">כל הכבוד! פתחתם את שער הפורטל!</h2>
-          @if (seconds(); as t) { <p class="time">⏱ פתרתם ב־{{ duration(t) }}</p> }
+          <!-- the Hanukkah pre-order campaign: the games, the countdown and the coupon block below (projected as it is) -->
+          <px-hanukkah-campaign [products]="products()" [percent]="offerPercent()" [couponReady]="discount() !== null" [hanukkah]="hanukkah()"
+            [seconds]="seconds()" [canReturn]="finaleOn()" [focusGames]="returning()" (picked)="picked($event)" (back)="success.set(false)">
 
           <!-- the coupon: never shown before the address and the consent were given and the server confirmed the email was sent -->
           <div class="gift" aria-live="polite">
             @switch (couponState()) {
               @case ('sent') {
                 @if (coupon(); as c) {
-                  <p class="gift-kicker">📧 הקופון בדרך אליכם!</p>
-                  <p>שלחנו את ההטבה לכתובת המייל שהזנתם@if (sentTo()) { (<bdi dir="ltr">{{ sentTo() }}</bdi>) }.</p>
                   @if (c.status === 'active' && left() > 0) {
-                    <p class="code-label">קוד הקופון שלכם:</p>
-                    <div class="code-row">
-                      <span class="code" dir="ltr">{{ c.code }}</span>
-                      <button type="button" class="btn primary copy" (click)="copyCode(c.code)">{{ copied() ? 'הקוד הועתק ✓' : 'העתקת קוד הקופון' }}</button>
+                    <div class="ticket">
+                      <p class="code-label">קוד הקופון האישי שלכם</p>
+                      <div class="code-row">
+                        <span class="code" dir="ltr">{{ c.code }}</span>
+                        <button type="button" class="btn primary copy" [class.done]="copied()" (click)="copyCode(c.code)">{{ copied() ? 'הקוד הועתק ✓' : 'העתקת הקוד' }}</button>
+                      </div>
                     </div>
-                    <p class="gift-big"><bdi>{{ c.discountPercent }}%</bdi> הנחה על משחקים זכאים.</p>
-                    <p class="valid">בתוקף עד: <b><bdi>{{ c.expiresAtText }}</bdi></b></p>
+                    <ol class="how">
+                      <li>לוחצים „אני רוצה לשחק!” על המשחק שבחרתם — הקוד ימולא אוטומטית בעמוד המשחק.</li>
+                      <li>או מדביקים אותו בשדה הקופון לפני התשלום. ההנחה מחושבת בעמוד הרכישה.</li>
+                    </ol>
+                    <p class="muted small">נשלח גם למייל שלכם@if (sentTo()) { (<bdi dir="ltr">{{ sentTo() }}</bdi>) } · לא קיבלתם? בדקו בתיקיית הספאם.</p>
+                    <p class="valid">הקופון בתוקף עד: <b><bdi>{{ c.expiresAtText }}</bdi></b></p>
                     <p class="countdown" role="timer" aria-label="הזמן שנותר להטבה">נותרו <b>{{ countdown() }}</b></p>
                   } @else {
                     <p class="code-row"><span class="code used" dir="ltr">{{ c.code }}</span></p>
                     <p class="muted">{{ c.status === 'redeemed' ? 'כבר השתמשתם בקופון הזה ברכישה. תודה!' : c.status === 'cancelled' ? 'הקופון הזה בוטל.' : 'תוקף הקופון הסתיים ב־' + c.expiresAtText + '.' }}</p>
                   }
-                  <p class="muted small">לא קיבלתם את המייל? בדקו גם בתיקיית הספאם.</p>
                 }
               }
               @case ('form') {
-                <p class="gift-kicker">נהניתם מהטעימה? מחכה לכם מתנה מיוחדת:</p>
-                <p class="gift-big"><bdi>{{ percent() }}%</bdi> הנחה על רכישת משחק מלא ב־PORTAL&nbsp;X!</p>
-                <p>כדי לקבל את הקופון, מלאו את כתובת המייל שלכם ואשרו קבלת עדכונים והטבות.</p>
+                <p>כדי לקבל את הקופון האישי, מלאו את כתובת המייל שלכם ואשרו קבלת עדכונים והטבות. הקוד יופיע כאן מיד אחרי השליחה.</p>
                 <form class="coupon-form" (submit)="$event.preventDefault(); sendCoupon()" novalidate>
                   <label class="field">כתובת מייל
                     <input type="email" dir="ltr" autocomplete="email" inputmode="email" maxlength="254" required placeholder="name@example.com"
@@ -245,40 +246,7 @@ type ItemId = (typeof DEMO_ITEMS)[number];
               }
             }
           </div>
-
-          @if (products(); as list) {
-            @if (list.length) {
-              <h3 class="pick">בחרו את ההרפתקה הבאה שלכם</h3>
-              <div class="games">
-                @for (p of list; track p.id) {
-                  <article class="game">
-                    <a class="cover" [routerLink]="['/games', p.id]" (click)="productClicked(p)" [attr.aria-label]="'לצפייה במשחק ' + p.name"><img [src]="p.coverImage" [alt]="p.name" loading="lazy" (error)="$any($event.target).style.visibility = 'hidden'" /></a>
-                    <div class="g-body">
-                      <h4><a [routerLink]="['/games', p.id]" (click)="productClicked(p)">{{ p.name }}</a></h4>
-                      <p class="tagline">{{ p.tagline }}</p>
-                      <div class="g-buy">
-                        <div class="g-price">
-                          @if (previousPrice(p); as was) {
-                            <s><span class="sr-only">מחיר קודם: </span><bdi>{{ was }}</bdi></s>
-                          }
-                          <b><span class="sr-only">מחיר: </span><bdi>{{ price(p) }}</bdi></b>
-                          <small>{{ players(p) }}@if (playTime(p)) { · <px-game-duration [product]="p" />}</small>
-                        </div>
-                        <a class="btn primary" [routerLink]="['/games', p.id]" (click)="productClicked(p)">לרכישת המשחק</a>
-                      </div>
-                    </div>
-                  </article>
-                }
-              </div>
-            }
-          } @else {
-            <p class="muted" role="status">טוענים את המשחקים…</p>
-          }
-          <div class="offer-actions">
-            @if (finaleOn()) { <button type="button" class="btn primary" (click)="success.set(false)">חזרה לפורטל</button> }
-            <a class="btn" routerLink="/" fragment="games">לצפייה בכל המשחקים</a>
-            <a class="btn ghost" routerLink="/">לדף הבית</a>
-          </div>
+          </px-hanukkah-campaign>
         </section>
       </div>
     }
@@ -450,17 +418,17 @@ type ItemId = (typeof DEMO_ITEMS)[number];
       background: linear-gradient(180deg, rgba(22,32,74,.97), rgba(10,16,40,.97)); border:1px solid var(--gold); box-shadow: 0 0 60px rgba(224,185,92,.25), var(--shadow);
       animation: rise .6s cubic-bezier(.2,.9,.3,1.1) both; }
     .finish > * { position:relative; }
-    .finish h2 { font-family: var(--font-title); font-size: clamp(1.7rem, 5.4vw, 2.6rem); line-height:1.2; margin:.2rem auto .7rem; max-width:22ch; text-wrap:balance; }
-    .finish .lead { font-weight:600; max-width:60ch; margin:0 auto 1.2rem; line-height:1.7; font-size:clamp(1rem, 2.6vw, 1.12rem); }
-    .gift { max-width:620px; margin: 0 auto 1.4rem; padding: 1.1rem clamp(.9rem, 3vw, 1.6rem); border-radius:18px;
-      background: linear-gradient(180deg, rgba(255,214,120,.14), rgba(255,214,120,.04)); border:2px dashed rgba(240,200,110,.75);
-      box-shadow: 0 0 34px rgba(224,185,92,.22) inset; }
+    /* the coupon block inside the campaign (the campaign draws its frame): the ticket, the copy, how to use it, the form */
     .gift p { margin: .3rem 0; }
-    .gift-kicker { font-family: var(--font-title); color: var(--gold-2); font-size: clamp(1.15rem, 3.4vw, 1.45rem); font-weight:800; }
-    .gift-big { font-size: clamp(1.25rem, 4vw, 1.75rem); font-weight:800; }
-    .gift-big bdi { color: var(--gold-2); font-size:1.3em; }
-    .code-row { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.6rem; margin: .7rem 0 .5rem !important; }
-    .code-label { font-weight:700; margin-top:.7rem !important; }
+    .ticket { position:relative; overflow:hidden; margin: .5rem auto .7rem; max-width: 480px; padding: .7rem 1rem .9rem; border-radius: 16px;
+      background: linear-gradient(135deg, #2a1d05, #4a3510 45%, #2a1d05); border: 1px solid #f2cd6c; box-shadow: 0 0 24px rgba(240,200,110,.35);
+      animation: ticket .7s cubic-bezier(.2,.9,.3,1.25) both; }
+    .ticket::after { content:''; position:absolute; inset:0; pointer-events:none; background: linear-gradient(100deg, transparent 35%, rgba(255,240,200,.35) 50%, transparent 65%);
+      transform: translateX(-120%); animation: shine 2.8s ease-in-out .8s 2; }
+    .code-row { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.6rem; margin: .5rem 0 0 !important; }
+    .code-label { font-weight:800; color:#ffe6a8; margin:0 !important; }
+    .how { margin: .3rem auto .5rem; max-width: 52ch; padding-inline-start: 1.3rem; text-align:right; line-height:1.6; }
+    .how li { margin:.15rem 0; }
     .coupon-form { display:flex; flex-direction:column; gap:.7rem; max-width:440px; margin: .9rem auto 0; text-align:right; }
     .field { display:flex; flex-direction:column; gap:.3rem; font-weight:700; }
     .field input { min-height:48px; font-size:1.05rem; text-align:left; }
@@ -468,31 +436,16 @@ type ItemId = (typeof DEMO_ITEMS)[number];
     .consent input { width:22px; height:22px; margin-top:.15rem; flex:none; accent-color: var(--gold); }
     .send { min-height:50px; font-size:1.1rem; }
     .send:disabled { opacity:.55; cursor:not-allowed; }
-    .code { font: 800 clamp(1.25rem, 4.4vw, 1.7rem)/1 ui-monospace, Consolas, monospace; letter-spacing:.08em; padding:.5em .9em; border-radius:12px;
-      background: rgba(5,10,30,.75); border:1px solid rgba(240,200,110,.6); color:#fff3cf; user-select:all; }
+    .code { font: 800 clamp(1.3rem, 4.6vw, 1.8rem)/1 ui-monospace, Consolas, monospace; letter-spacing:.1em; padding:.5em .9em; border-radius:12px;
+      background: rgba(5,10,30,.8); border:1px solid rgba(240,200,110,.7); color:#fff3cf; user-select:all; }
     .code.used { opacity:.55; text-decoration: line-through; }
-    .copy { min-width: 9.5em; }
+    .copy { min-width: 9.5em; min-height: 48px; }
+    .copy.done { animation: copied .5s ease both; background: linear-gradient(180deg, #7be39b, #3fbf6a); color:#06210f; border-color:#3fbf6a; }
     .valid { color:#ece6f6; }
-    .countdown { font-size:1.1rem; } .countdown b { color: var(--gold-2); font-variant-numeric: tabular-nums; }
-    .pick { font-family: var(--font-title); color: var(--gold-2); font-size:1.35rem; margin: .4rem 0 .9rem; }
-    .games { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem; text-align:right; }
-    .game { display:flex; flex-direction:column; border-radius:16px; overflow:hidden; background: rgba(255,255,255,.04); border:1px solid var(--line);
-      transition: transform .2s ease, border-color .2s ease; }
-    .game:hover { transform: translateY(-3px); border-color: rgba(224,185,92,.6); }
-    .game .cover { display:block; aspect-ratio:16/9; background: var(--bg-2); overflow:hidden; }
-    .game .cover img { width:100%; height:100%; object-fit:cover; display:block; }
-    .g-body { padding: .8rem .95rem 1rem; display:flex; flex-direction:column; gap:.4rem; flex:1; }
-    .g-body h4 { margin:0; font-family: var(--font-title); font-size:1.35rem; }
-    .g-body h4 a { color: var(--text); text-decoration:none; }
-    .tagline { margin:0; color: var(--muted); line-height:1.55; font-size:.95rem; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-    .g-buy { margin-top:auto; padding-top:.6rem; border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap; }
-    .g-price { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .5rem; }
-    .g-price b { font-size:1.45rem; color: var(--gold-2); }
-    .g-price s { color: var(--muted); }
-    .g-price small { flex-basis:100%; color: var(--muted); }
-    .offer-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:.6rem; margin-top:1.3rem; }
-    @media (max-width: 520px) { .offer-actions .btn { flex:1 1 100%; } .g-buy .btn { flex:1 1 100%; } }
-    @media (prefers-reduced-motion: reduce) { .finish, .game, .rays { animation:none; transition:none; } }
+    @keyframes ticket { from { opacity:0; transform: scale(.8) rotate(-2deg); } }
+    @keyframes shine { to { transform: translateX(120%); } }
+    @keyframes copied { 40% { transform: scale(1.08); } }
+    @media (prefers-reduced-motion: reduce) { .finish, .rays, .ticket, .ticket::after, .copy.done { animation:none; transition:none; } }
     @keyframes rise { from { opacity:0; transform: translateY(24px) scale(.94); } }
     @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -577,10 +530,6 @@ export class DemoPage implements OnInit, OnDestroy {
   });
   /** The games the coupon is good for that can be bought now; null while loading, on failure an empty list (the "all games" link stays). */
   products = signal<Product[] | null>(null);
-  readonly price = formatPrice;
-  readonly previousPrice = formatPreviousPrice;
-  readonly players = playersLabel;
-  readonly playTime = durationLabel;
   /** The portal finale behind the opened door is on (in the room; the coupon screen opens over it on request). */
   finaleOn = signal(false);
   /** The finale is shown as it is after its animation (the taste was already solved before this visit or refresh). */
@@ -590,6 +539,20 @@ export class DemoPage implements OnInit, OnDestroy {
     const c = this.coupon();
     return c && c.status === 'active' && this.left() > 0 ? c.discountPercent : null;
   });
+  /**
+   * The percent the campaign shows on the game cards: the issued coupon's while it can be used, or the one the coupon form
+   * offers (the same eligibility rules apply when it is requested); none once the coupon was used, expired or is not offered.
+   */
+  offerPercent = computed(() => {
+    const active = this.discount();
+    if (active !== null) return active;
+    return ['form', 'sending', 'failed'].includes(this.couponState()) ? this.percent() : null;
+  });
+  /** When Hanukkah starts, from the server (null until it answers, or when it cannot be reached: no countdown then). */
+  hanukkah = signal<HanukkahInfo | null>(null);
+  /** The visitor came back from a game's page they opened from the campaign: the campaign opens on the games. */
+  returning = signal(false);
+  private couponShown = false;
   panelOpen = computed(() => !!this.inspecting() || this.keypad() || this.hints() || this.success());
 
   /** Whether the server has this browser's session (the room still plays when it cannot be reached). */
@@ -605,6 +568,12 @@ export class DemoPage implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => this.world?.setPaused(this.panelOpen() || this.showHelp()));
+    // coupon_displayed: the issued coupon, usable, on the campaign screen (once here; the server keeps one per session)
+    effect(() => {
+      if (this.couponShown || !this.success() || this.discount() === null) return;
+      this.couponShown = true;
+      demoTrack('coupon_displayed');
+    });
   }
 
   label(id: DemoSpotId) {
@@ -623,6 +592,20 @@ export class DemoPage implements OnInit, OnDestroy {
       this.resume.set(await this.api.state());
     } catch {
       /* offline: the room starts fresh */
+    }
+    // back from a game's page opened from the campaign (this tab): straight to the campaign's games, without the room
+    let back = false;
+    try {
+      back = !!sessionStorage.getItem(CAMPAIGN_RETURN_KEY);
+      sessionStorage.removeItem(CAMPAIGN_RETURN_KEY);
+    } catch {
+      /* no storage: the opening screen as usual */
+    }
+    if (back && this.resume()?.completed) {
+      this.completed.set(true);
+      this.seconds.set(this.resume()?.seconds ?? null);
+      this.returning.set(true);
+      this.showSuccess(false);
     }
   }
 
@@ -830,6 +813,8 @@ export class DemoPage implements OnInit, OnDestroy {
     // the games at once (all that can be bought); the coupon's state from the server (the form, or the coupon already sent)
     this.loadGames();
     void this.loadCoupon();
+    // the campaign's countdown target; without it the campaign shows no countdown
+    if (!this.hanukkah()) this.api.hanukkah().then((h) => this.hanukkah.set(h)).catch(() => {});
   }
 
   /** What the server says about this session's coupon now (a refresh or a later visit): the form, or the sent coupon. */
@@ -946,6 +931,17 @@ export class DemoPage implements OnInit, OnDestroy {
       try { sessionStorage.setItem(pendingCoupon.key, c.code); } catch { /* it can still be typed */ }
     }
     demoTrack('demo_product_clicked', p.id);
+  }
+
+  /**
+   * A game chosen on the campaign (its picture or name, or "אני רוצה לשחק!"): the same way as before (the coupon with this
+   * tab, demo_product_clicked), the campaign's own step, and a note so that coming back opens the campaign on the games.
+   * The link itself opens the game's page and its existing purchase.
+   */
+  picked(e: CampaignPick) {
+    this.productClicked(e.product);
+    demoTrack(e.via === 'cta' ? 'purchase_cta_click' : 'game_card_click', e.product.id);
+    try { sessionStorage.setItem(CAMPAIGN_RETURN_KEY, '1'); } catch { /* the way back shows the opening screen */ }
   }
 
   /** A game chosen in the portal finale: the coupon goes with this tab, then the game's own page and its existing purchase. */

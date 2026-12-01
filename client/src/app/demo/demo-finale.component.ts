@@ -35,9 +35,9 @@ import { DemoWorld } from './demo-world';
         <section class="message" [class.slim]="explored()" aria-labelledby="gift-title">
           <!-- the taste's gift: the same coupon screen (email, consent, the existing send) the page always opened -->
           <div class="gift-cta">
-            <p id="gift-title" class="gift-head">סיימתם את הטעימה? מחכה לכם מתנה!</p>
-            <button type="button" class="gift-btn" (click)="gift.emit()">קבלו את ההטבה שלכם 🎁</button>
-            <p class="gift-sub">קבלו קופון אישי של 10% הנחה למייל שלכם</p>
+            <p id="gift-title" class="gift-head">מזמינים עכשיו – ההרפתקה מחכה לכם בחנוכה!</p>
+            <button type="button" class="gift-btn" (click)="gift.emit()">למשחקים ולהטבה שלכם 🎁</button>
+            <p class="gift-sub">10% הנחה אישית · רוכשים עכשיו, משחקים מתי שרוצים</p>
           </div>
           @if (!explored()) {
             <h2 id="finale-title" class="gold-title">ההרפתקאות מחכות לכם מעבר לדלת...</h2>
@@ -252,7 +252,14 @@ export class DemoFinaleComponent implements AfterViewInit, OnDestroy {
     this.ready.set(true);
     if (!this.settled()) demoTrack('demo_portal_completed');
     if (this.cards().length) demoTrack('demo_cards_displayed');
+    // the Hanukkah campaign (the finish screen) opens on its own a moment after the portal awoke, unless the player is
+    // already looking at a card or on the way to a game; "חזרה לפורטל" there brings the portal back
+    this.campaignTimer = setTimeout(() => {
+      if (this.focused() === null && !this.explored() && !this.leaving()) this.gift.emit();
+    }, this.settled() ? 900 : 2600);
   }
+
+  private campaignTimer?: ReturnType<typeof setTimeout>;
 
   private onFocus(i: number | null) {
     this.focused.set(i);
@@ -296,6 +303,7 @@ export class DemoFinaleComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy() {
     clearInterval(this.timer);
+    clearTimeout(this.campaignTimer);
     this.world().endFinale();
   }
 }

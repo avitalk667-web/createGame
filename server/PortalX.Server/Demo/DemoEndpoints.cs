@@ -75,6 +75,14 @@ public static class DemoEndpoints
             return reply != null ? Results.Ok(reply) : Results.Json(new ApiError(code!, message!), statusCode: status);
         }).RequireRateLimiting("challenge-issue");
 
+        // the Hanukkah pre-order campaign on the finish screen: when the holiday starts (Hebrew calendar or the "Hanukkah"
+        // config section) and the server's clock, so the countdown is right whatever the device's clock says
+        demo.MapGet("/hanukkah", (HttpRequest http, HanukkahPromo promo) =>
+        {
+            NoStore(http);
+            return Results.Ok(promo.Get(DateTime.UtcNow));
+        }).RequireRateLimiting("demo");
+
         // the steps around the room that only the browser sees (an impression, a click, the offer, leaving); also sent with
         // navigator.sendBeacon while the page closes, so it always answers 204 and never fails the page
         demo.MapPost("/event", async (DemoEventRequest? req, HttpRequest http, DemoService s, ReferralService referrals) =>

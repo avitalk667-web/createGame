@@ -23,6 +23,74 @@ public sealed class DemoAdmin(PortalDbContext db)
 
     private static double Rate(int part, int whole) => whole == 0 ? 0 : Math.Round(100.0 * part / whole, 1);
 
+    /// <summary>
+    /// The Hanukkah pre-order campaign on the finish screen, for the same sessions (counted once per session, so a refresh
+    /// or a second tab is not a second person). The checkout and the purchase are the server's own records; the coupon
+    /// redemption is a confirmed, non-test payment with the session's own taste coupon.
+    /// </summary>
+    private async Task<object> HanukkahAsync(List<DemoSession> sessions, List<(Guid SessionId, decimal Amount)> paid)
+    {
+        var ids = sessions.Select(s => s.Id).ToList();
+        string[] types = ["hanukkah_promo_view", "countdown_view", "coupon_displayed", "game_card_view", "game_card_click", "purchase_cta_click", "demo_coupon_copied"];
+        var events = await db.DemoEvents.AsNoTracking()
+            .Where(e => e.SessionId != null && ids.Contains(e.SessionId.Value) && types.Contains(e.Type))
+            .Select(e => new { SessionId = e.SessionId!.Value, e.Type, e.ProductId }).ToListAsync();
+        HashSet<Guid> With(params string[] t) => events.Where(e => t.Contains(e.Type)).Select(e => e.SessionId).ToHashSet();
+
+        var viewers = With("hanukkah_promo_view");
+        var completed = sessions.Count(s => s.CompletedAt != null);
+        int Of(HashSet<Guid> set) => set.Count(viewers.Contains);
+        var countdown = Of(With("countdown_view"));
+        var cardsSeen = Of(With("game_card_view"));
+        var clicked = Of(With("game_card_click", "purchase_cta_click"));
+        var cta = Of(With("purchase_cta_click"));
+        var couponShown = Of(With("coupon_displayed"));
+        var copied = Of(With("demo_coupon_copied"));
+        var checkout = sessions.Count(s => viewers.Contains(s.Id) && s.CheckoutStartedAt != null);
+        var buyers = paid.Where(p => viewers.Contains(p.SessionId)).Select(p => p.SessionId).ToHashSet();
+        var revenue = paid.Where(p => viewers.Contains(p.SessionId)).Sum(p => p.Amount);
+
+        // the taste coupons of these sessions and the ones used in a confirmed, non-test payment
+        var coupons = await db.Coupons.AsNoTracking().Where(k => k.DemoSessionId != null && ids.Contains(k.DemoSessionId.Value))
+            .Select(k => k.Id).ToListAsync();
+        var redeemed = await (from r in db.CouponRedemptions.AsNoTracking()
+                              join o in db.Orders.AsNoTracking() on r.OrderId equals o.Id
+                              where coupons.Contains(r.CouponId) && r.Status == RedemptionStatus.Redeemed && !o.IsTest
+                              select r.CouponId).Distinct().CountAsync();
+
+        var perGame = events.Where(e => e.ProductId != null && viewers.Contains(e.SessionId) && e.Type is "game_card_view" or "game_card_click" or "purchase_cta_click").ToList();
+        var gameIds = perGame.Select(e => e.ProductId!).Distinct().ToList();
+        var names = await db.Products.AsNoTracking().Where(p => gameIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name);
+        var games = perGame
+            .GroupBy(e => e.ProductId!)
+            .Select(g => new
+            {
+                productId = g.Key,
+                name = names.GetValueOrDefault(g.Key, g.Key),
+                viewed = g.Count(e => e.Type == "game_card_view"),
+                clicked = g.Where(e => e.Type != "game_card_view").Select(e => e.SessionId).Distinct().Count(),
+                cta = g.Count(e => e.Type == "purchase_cta_click"),
+            })
+            .OrderByDescending(g => g.clicked).ThenByDescending(g => g.viewed).ToList();
+
+        return new
+        {
+            completed, promoViewed = viewers.Count, countdownViewed = countdown, cardsViewed = cardsSeen, cardClicked = clicked, ctaClicked = cta,
+            couponDisplayed = couponShown, couponCopied = copied, checkoutStarted = checkout, purchased = buyers.Count, revenue,
+            couponsIssued = coupons.Count, couponsRedeemed = redeemed,
+            rates = new
+            {
+                gamesShown = Rate(viewers.Count, completed),
+                click = Rate(clicked, viewers.Count),
+                checkout = Rate(checkout, viewers.Count),
+                purchase = Rate(buyers.Count, checkout),
+                overall = Rate(buyers.Count, viewers.Count),
+                redemption = Rate(redeemed, coupons.Count),
+            },
+            games,
+        };
+    }
+
     public async Task<object> GetAsync(StatisticsFilter f)
     {
         var from = StatisticsService.StartUtc(f.From);
@@ -83,10 +151,13 @@ public sealed class DemoAdmin(PortalDbContext db)
 
         var paidBySession = realPaid.GroupBy(o => o.SessionId).ToDictionary(g => g.Key, g => g.First());
         var testBySession = paidOrders.Where(o => o.IsTest).GroupBy(o => o.SessionId).ToDictionary(g => g.Key, g => g.First());
+        var hanukkah = await HanukkahAsync(sessions, realPaid.Select(o => (o.SessionId, Amount: o.PriceSnapshot - (o.Status == OrderStatus.Refunded
+            ? Math.Min(o.RefundedAmount ?? o.PriceSnapshot, o.PriceSnapshot) : 0))).ToList());
 
         return new
         {
             range = new { from = f.From.ToString("yyyy-MM-dd"), to = f.To.ToString("yyyy-MM-dd"), bucket = f.Bucket },
+            hanukkah,
             funnel = new
             {
                 impressions, clicks, started, completed = completed.Count, offerViewed = offer, productClicked = product,

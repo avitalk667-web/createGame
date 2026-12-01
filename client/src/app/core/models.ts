@@ -398,7 +398,7 @@ export interface TreasurePrizeView {
   } | null;
 }
 
-function formatAmount(amount: number, currency: string): string {
+export function formatAmount(amount: number, currency: string): string {
   const n = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
   return currency === 'ILS' ? `${n} ₪` : `${n} ${currency}`;
 }

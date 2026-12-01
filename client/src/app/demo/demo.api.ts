@@ -55,7 +55,22 @@ export function demoDevice(): DemoDevice {
 export type DemoReportedEvent = 'demo_impression' | 'demo_click' | 'demo_offer_viewed' | 'demo_product_clicked' | 'demo_abandoned'
   | 'demo_coupon_copied'
   // the portal finale behind the opened door (the taste only): entered, awakening started/completed, cards shown, a card chosen
-  | 'demo_finale_entered' | 'demo_portal_started' | 'demo_portal_completed' | 'demo_cards_displayed' | 'demo_card_selected';
+  | 'demo_finale_entered' | 'demo_portal_started' | 'demo_portal_completed' | 'demo_cards_displayed' | 'demo_card_selected'
+  // the Hanukkah pre-order campaign on the finish screen (the server counts each once per session, or per session and game)
+  | 'hanukkah_promo_view' | 'countdown_view' | 'coupon_displayed' | 'game_card_view' | 'game_card_click' | 'purchase_cta_click';
+
+/** When Hanukkah starts (from the Hebrew calendar or the server's "Hanukkah" config), with the server's clock. */
+export interface HanukkahInfo {
+  enabled: boolean;
+  startsAt: string;
+  endsAt: string;
+  serverNow: string;
+  phase: 'before' | 'during' | 'after';
+  startsAtText: string;
+}
+
+/** Set while a visitor went from the campaign to a game's page: the way back opens the campaign again (this tab only). */
+export const CAMPAIGN_RETURN_KEY = 'px_demo_campaign';
 
 /**
  * Reports one step that only the browser sees. Sent with sendBeacon (it survives the page closing or navigating), never
@@ -132,6 +147,11 @@ export class DemoApi {
   /** "שלחו לי את הקופון": the address and the explicit consent (or a retry to the same address); the server emails the coupon. */
   sendCoupon(body: { email?: string; marketingConsent?: boolean; retry?: boolean }) {
     return this.request<TasteCouponReply>('POST', '/api/taste/coupon', body);
+  }
+
+  /** The Hanukkah countdown's target and the server's clock. */
+  hanukkah() {
+    return this.request<HanukkahInfo>('GET', '/api/taste/hanukkah');
   }
 
   code(code: string) {

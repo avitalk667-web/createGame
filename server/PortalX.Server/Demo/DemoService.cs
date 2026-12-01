@@ -197,12 +197,16 @@ public sealed class DemoService(PortalDbContext db, IConfiguration config, ILogg
 
     /// <summary>Events the browser may report. Everything else (start, objects, hints, codes, checkout, purchase) is
     /// recorded by the server itself where it happens, never taken from the browser.</summary>
-    public static readonly HashSet<string> ReportedEvents = new()
-    {
+    public static readonly HashSet<string> ReportedEvents =
+    [
         "demo_impression", "demo_click", "demo_offer_viewed", "demo_product_clicked", "demo_abandoned", "demo_coupon_copied",
         // the portal finale behind the opened door of the taste
         "demo_finale_entered", "demo_portal_started", "demo_portal_completed", "demo_cards_displayed", "demo_card_selected",
-    };
+        // the Hanukkah pre-order campaign on the finish screen: once per session (the views and the coupon shown), once per
+        // session and game (a card seen, a card clicked, "אני רוצה לשחק!"). Its copy of the coupon is demo_coupon_copied;
+        // the checkout and the purchase are demo_checkout_started / demo_purchase_completed, recorded by the server itself
+        "hanukkah_promo_view", "countdown_view", "coupon_displayed", "game_card_view", "game_card_click", "purchase_cta_click",
+    ];
 
     /// <summary>
     /// One event reported by the browser. The home page's impression and click come before any session (no session id);
@@ -254,6 +258,19 @@ public sealed class DemoService(PortalDbContext db, IConfiguration config, ILogg
                 if (s.CompletedAt == null || card.Length is 0 or > 64
                     || !await db.Products.AnyAsync(p => p.Id == card && p.Status == ProductStatus.Published)) break;
                 await AddAsync(Event(s, type, now, productId: card));
+                break;
+            case "hanukkah_promo_view" or "countdown_view" or "coupon_displayed":
+                // the campaign is the finish screen: only after the door opened, once per session
+                if (s.CompletedAt != null && !await db.DemoEvents.AnyAsync(e => e.SessionId == s.Id && e.Type == type))
+                    await AddAsync(Event(s, type, now));
+                break;
+            case "game_card_view" or "game_card_click" or "purchase_cta_click":
+                // a game of the catalog that is on show, once per session and game
+                var game = (productId ?? "").Trim();
+                if (s.CompletedAt == null || game.Length is 0 or > 64
+                    || !await db.Products.AnyAsync(p => p.Id == game && p.Status == ProductStatus.Published)
+                    || await db.DemoEvents.AnyAsync(e => e.SessionId == s.Id && e.Type == type && e.ProductId == game)) break;
+                await AddAsync(Event(s, type, now, productId: game));
                 break;
             case "demo_abandoned":
                 // leaving the room before solving it, once per session; the session's LastEvent keeps the step before leaving

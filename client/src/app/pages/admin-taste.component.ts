@@ -73,6 +73,41 @@ const DEVICE: Record<string, string> = { desktop: 'מחשב', mobile: 'נייד'
         <div class="stat card"><span>לא סיימו</span><b>{{ d.rates.abandoned }}%</b><small>{{ d.leftPage }} מהם יצאו מהדף באמצע</small></div>
       </div>
 
+      @if (d.hanukkah; as h) {
+        <h2>קמפיין חנוכה במסך הסיום</h2>
+        <p class="muted small">כל שלב נספר פעם אחת לכל טעימה (רענון או לשונית נוספת אינם נספרים שוב). התחלת הרכישה והרכישה נרשמות בשרת; רכישה נספרת רק בתשלום מאומת שאינו רכישת בדיקה.</p>
+        <div class="funnel card" role="table" aria-label="משפך קמפיין החנוכה">
+          @for (s of campaignSteps(); track s.label) {
+            <div class="step" role="row">
+              <span class="s-label" role="cell">{{ s.label }}</span>
+              <span class="s-bar" role="cell"><i [style.width.%]="s.width"></i></span>
+              <b role="cell">{{ s.count }}</b>
+              <small role="cell">{{ s.rate }}</small>
+            </div>
+          }
+        </div>
+        <div class="cards">
+          <div class="stat card"><span>מעבר מהטעימה למשחקים</span><b>{{ h.rates.gamesShown }}%</b><small>ראו את מסך הקמפיין מתוך מי שפתחו את הדלת · יעד: 20%</small></div>
+          <div class="stat card"><span>לחיצה על משחק</span><b>{{ h.rates.click }}%</b><small>מתוך מי שראו את הקמפיין</small></div>
+          <div class="stat card"><span>התחלת רכישה</span><b>{{ h.rates.checkout }}%</b><small>מתוך מי שראו את הקמפיין</small></div>
+          <div class="stat card"><span>השלמת רכישה</span><b>{{ h.rates.purchase }}%</b><small>מתוך מי שהתחילו רכישה · {{ h.rates.overall }}% מכל הצופים</small></div>
+          <div class="stat card"><span>מימוש קופונים</span><b>{{ h.rates.redemption }}%</b><small>{{ h.couponsRedeemed }} מתוך {{ h.couponsIssued }} קופוני טעימה שהונפקו · {{ h.couponCopied }} העתיקו</small></div>
+          <div class="stat card"><span>הכנסות ממשתמשי הקמפיין</span><b>{{ money(h.revenue) }}</b><small>תשלומים מאומתים בלבד, פחות החזרים</small></div>
+        </div>
+        @if (h.games.length) {
+          <div class="table-wrap card">
+            <table>
+              <thead><tr><th>משחק</th><th>צפו בכרטיס</th><th>לחצו</th><th>„אני רוצה לשחק!”</th><th>שיעור לחיצה</th></tr></thead>
+              <tbody>
+                @for (g of h.games; track g.productId) {
+                  <tr><td>{{ g.name }}</td><td>{{ g.viewed }}</td><td>{{ g.clicked }}</td><td>{{ g.cta }}</td><td>{{ pct(g.clicked, g.viewed) }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
       <div class="charts">
         <px-stat-chart [title]="'חשיפה, כניסה ופתרון ' + bucketName()" subtitle="נכנסו ופתרו לפי יום הכניסה לחדר" [series]="flowSeries" [rows]="flowRows()" />
         <px-stat-chart [title]="'רכישות מהטעימה ' + bucketName()" subtitle="רכישות ששולמו בפועל, לפי יום הכניסה לחדר" [series]="buySeries" [rows]="buyRows()" />
@@ -206,6 +241,21 @@ export class AdminTasteComponent {
     const list: [string, number][] = [
       ['ראו את הטעימה', f.impressions], ['לחצו "אני רוצה לנסות!"', f.clicks], ['נכנסו לחדר', f.started], ['פתחו את הדלת', f.completed],
       ['ראו את ההצעה', f.offerViewed], ['לחצו על משחק', f.productClicked], ['התחילו רכישה', f.checkoutStarted], ['רכשו (תשלום מאומת)', f.purchased],
+    ];
+    const top = Math.max(1, ...list.map(([, n]) => n));
+    return list.map(([label, count], i) => ({
+      label, count, width: (100 * count) / top,
+      rate: i === 0 ? '' : list[i - 1][1] ? `${Math.round((1000 * count) / list[i - 1][1]) / 10}% מהשלב הקודם` : '—',
+    }));
+  });
+
+  /** The Hanukkah campaign on the finish screen, from the opened door to a verified purchase (once per taste). */
+  campaignSteps = computed(() => {
+    const h = this.data()?.hanukkah;
+    if (!h) return [];
+    const list: [string, number][] = [
+      ['פתחו את הדלת', h.completed], ['ראו את הקמפיין', h.promoViewed], ['ראו את השעון', h.countdownViewed], ['ראו כרטיס משחק', h.cardsViewed],
+      ['לחצו על משחק', h.cardClicked], ['התחילו רכישה', h.checkoutStarted], ['רכשו (תשלום מאומת)', h.purchased],
     ];
     const top = Math.max(1, ...list.map(([, n]) => n));
     return list.map(([label, count], i) => ({

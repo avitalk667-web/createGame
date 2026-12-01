@@ -7,6 +7,7 @@ import { CouponQuote, Product, formatPreviousPrice, formatPrice, playersLabel } 
 import { GameDurationComponent } from '../ui/game-duration.component';
 import { CouponInputComponent } from '../challenge/coupon-input.component';
 import { pendingCoupon } from '../challenge/challenge.service';
+import { CAMPAIGN_RETURN_KEY } from '../demo/demo.api';
 import { SiteService } from '../core/site.service';
 import { TreasurePromoComponent } from '../ui/treasure-promo.component';
 
@@ -17,7 +18,11 @@ import { TreasurePromoComponent } from '../ui/treasure-promo.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main>
-      <a routerLink="/" class="back">‹ חזרה לכל המשחקים</a>
+      @if (fromCampaign) {
+        <a routerLink="/demo" class="back">‹ חזרה למשחקים ולהטבה שלכם</a>
+      } @else {
+        <a routerLink="/" class="back">‹ חזרה לכל המשחקים</a>
+      }
       @if (loading()) {
         <p class="muted">טוענים את פרטי המשחק...</p>
       } @else if (!product()) {
@@ -205,6 +210,10 @@ export class GamePage {
   private audio = inject(AudioService);
   private site = inject(SiteService);
   id = input.required<string>();
+  /** Opened from the taste's Hanukkah campaign (this tab): the way back goes to the campaign's games. */
+  readonly fromCampaign = (() => {
+    try { return !!sessionStorage.getItem(CAMPAIGN_RETURN_KEY); } catch { return false; }
+  })();
   product = signal<Product | null>(null);
   loading = signal(true);
   busy = signal(false);
