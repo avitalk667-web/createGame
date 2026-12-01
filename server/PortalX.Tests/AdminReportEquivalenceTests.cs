@@ -238,7 +238,28 @@ public class AdminReportEquivalenceTests(HubIntegrationTests.Factory factory) : 
         var s = await SeedAsync();
         var f = Case(i, s);
         var (old, now) = await CompareAsync(l => l.GamesAsync(f), a => a.GamesAsync(f));
-        Assert.Equal(old, now);
+        Assert.Equal(TiesByCode(old), TiesByCode(now));
+    }
+
+    /// <summary>
+    /// Both tables sort by creation time only, so rooms created at the same microsecond (other tests make such pairs)
+    /// may come back in either order. Rows with the same time are put in code order before comparing; nothing else moves.
+    /// </summary>
+    private static string TiesByCode(string json)
+    {
+        if (System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonArray rows) return json;
+        var sorted = rows.Select(r => (s: r!.ToJsonString(), node: r)).ToList();
+        // the lists are already newest first; only runs of equal createdAt are reordered, by code
+        var result = new List<string>();
+        for (var k = 0; k < sorted.Count;)
+        {
+            var at = sorted[k].node["createdAt"]?.ToJsonString();
+            var end = k;
+            while (end < sorted.Count && sorted[end].node["createdAt"]?.ToJsonString() == at) end++;
+            result.AddRange(sorted.Skip(k).Take(end - k).OrderBy(x => x.node["code"]?.GetValue<string>(), StringComparer.Ordinal).Select(x => x.s));
+            k = end;
+        }
+        return "[" + string.Join(",", result) + "]";
     }
 
     [Theory]
