@@ -13,15 +13,38 @@ namespace PortalX.Tests;
 /// The dashboard and the games table now count in SQL and no longer read the game state. These tests seed every kind
 /// of order, room, result and player, then compare the new answers with the frozen old implementation
 /// (<see cref="LegacyAdminReports"/>) on the same database, field by field, for many filters.
+/// Every test deletes what it seeded when it ends (pass or fail), so the shared portalx_test database does not grow and
+/// the admin's "newest first" lists in the other tests are not crowded out.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
-public class AdminReportEquivalenceTests(HubIntegrationTests.Factory factory)
+public class AdminReportEquivalenceTests(HubIntegrationTests.Factory factory) : IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    // A 10-day window far from the other tests' data and from earlier runs (the test database keeps its rows), so that
-    // the period filters see only this run's rows and no two rooms share a creation time (the tables sort by it).
-    private static readonly DateTime Start = new DateTime(1990, 1, 1, 8, 0, 0, DateTimeKind.Utc).AddDays(10 * Random.Shared.Next(0, 3000));
+    // A 10-day window far from the other tests' data, so that the period filters see only this run's rows and no two
+    // rooms share a creation time (the tables sort by it). Always in the past (1950-1999) and before case 8's empty
+    // month (January 2000): future dates would sit on top of every "newest first" list the other tests read.
+    private static readonly DateTime Start = new DateTime(1950, 1, 1, 8, 0, 0, DateTimeKind.Utc).AddDays(10 * Random.Shared.Next(0, 1800));
     private static readonly DateTime WindowEnd = Start.AddDays(9);
+
+    // what this test seeded, for DisposeAsync (xUnit makes a new instance for every test)
+    private readonly List<string> _productIds = [];
+    private readonly List<string> _roomCodes = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        if (_productIds.Count == 0 && _roomCodes.Count == 0) return;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PortalDbContext>();
+        var roomIds = db.Rooms.Where(r => _roomCodes.Contains(r.Code)).Select(r => r.Id);
+        await db.Results.Where(r => roomIds.Contains(r.RoomId)).ExecuteDeleteAsync();
+        await db.Players.Where(p => roomIds.Contains(p.RoomId)).ExecuteDeleteAsync();
+        await db.Rooms.Where(r => _roomCodes.Contains(r.Code)).ExecuteDeleteAsync();
+        await db.Entitlements.Where(e => _productIds.Contains(e.ProductId)).ExecuteDeleteAsync();
+        await db.Orders.Where(o => _productIds.Contains(o.ProductId)).ExecuteDeleteAsync();
+        await db.Products.Where(p => _productIds.Contains(p.Id)).ExecuteDeleteAsync();
+    }
 
     private sealed record Seeded(string PaidA, string PaidB, string FreeId, string? FreeScenario, List<string> Codes);
 
@@ -37,6 +60,7 @@ public class AdminReportEquivalenceTests(HubIntegrationTests.Factory factory)
         var t0 = Start.AddHours(_n * 3);
         var paidA = new Product { Id = "eqv-a-" + tag, Name = "בדיקת שקילות א", Status = ProductStatus.Draft, PriceIls = 149.90m, ScenarioId = "museum-heist", SortOrder = 900000, CreatedAt = t0, UpdatedAt = t0 };
         var paidB = new Product { Id = "eqv-b-" + tag, Name = "בדיקת שקילות ב", Status = ProductStatus.Draft, PriceIls = 99m, ScenarioId = "museum-heist", SortOrder = 900001, CreatedAt = t0, UpdatedAt = t0 };
+        _productIds.AddRange([paidA.Id, paidB.Id]);
         db.Products.AddRange(paidA, paidB);
         await db.SaveChangesAsync();
         // the dashboard's free report follows the first free product in the catalog (other tests seed it)
@@ -77,6 +101,7 @@ public class AdminReportEquivalenceTests(HubIntegrationTests.Factory factory)
                 EndedAt = phase == RoomPhase.Completed ? at.AddMinutes(40) : null,
             };
             codes.Add(r.Code);
+            _roomCodes.Add(r.Code);
             db.Rooms.Add(r);
             return r;
         }
