@@ -159,14 +159,14 @@ public sealed partial class NewsletterContent
     };
 
     /// <summary>
-    /// The Hanukkah mailing: the owner's 24-hour ad banner (50% with PORTAL-24) and the "הכספת הסודית של המכבים"
-    /// picture riddle, whose story and four questions are the owner's own wording. The two pictures are picked in the
+    /// The Hanukkah mailing: the owner's 24-hour ad banner (50% with PORTAL-24) and the owner's "הכספת של המכבים"
+    /// picture riddle (four equations; the code is 1349, never printed in the mail). The two pictures are picked in the
     /// editor after uploading them, so a new draft asks for them before it can be saved.
     /// </summary>
     public static NewsletterContent Hanukkah() => new()
     {
         Subject = "🕎 חידת חנוכה + 50% הנחה לסוד פך השמן — רק עד מחר ב־10:00",
-        Preheader = "הכספת הסודית של המכבים מחכה לפיצוח, והקוד PORTAL-24 נותן חצי מחיר רק עד מחר בבוקר",
+        Preheader = "הכספת של המכבים מחכה לפיצוח, והקוד PORTAL-24 נותן חצי מחיר רק עד מחר בבוקר",
         Intro = new()
         {
             Title = "חג אורים שמח!",
@@ -182,9 +182,9 @@ public sealed partial class NewsletterContent
             },
             new()
             {
-                Kind = "riddle", Icon = "🕎", Title = "הכספת הסודית של המכבים",
-                Text = "אתגר חנוכה לכל המשפחה: הסתכלו היטב בחדר האוצר, ספרו את הפריטים שהוסתרו בו ופצחו את קוד הכספת!",
-                ImageAlt = "חידת חנוכה — הכספת הסודית של המכבים. ספרו בחדר האוצר: 1. כמה סביבונים? 2. כמה נרות חנוכה רגילים? 3. כמה סופגניות? 4. כמה פכי שמן? כל מספר הוא ספרה בקוד, לפי סדר השאלות.",
+                Kind = "riddle", Icon = "🕎", Title = "אתגר חנוכה: הכספת של המכבים",
+                Text = "המכבים השאירו על דלת הכספת ארבע משוואות. גלו כמה שווה כל סמל, ופתחו את הכספת!",
+                ImageAlt = "אתגר חנוכה — הכספת של המכבים. נר = 1. פך + פך + פך = 12. סביבון + סביבון + פך = 10. חנוכייה פחות סביבון = 6. הקוד, לפי הסדר: נר, סביבון, פך שמן, חנוכייה.",
                 Question = "מהו הקוד שפותח את הכספת?",
                 ReplyNote = "פיצחתם? השיבו למייל הזה עם הקוד!",
             },
