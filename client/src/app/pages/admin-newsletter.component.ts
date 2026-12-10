@@ -14,8 +14,31 @@ export interface NlContent {
   cta: { show: boolean; label: string; url: string };
 }
 export interface NlSection {
-  show: boolean; kind: 'text' | 'riddle'; icon: string; title: string; text: string;
+  show: boolean; kind: 'text' | 'riddle' | 'image'; icon: string; title: string; text: string;
   clues: { code: string; text: string }[]; question: string; replyNote: string;
+  imageUrl: string; imageAlt: string; imageLink: string;
+}
+/** A picture uploaded for the mailings (kept on the server, picked in any mailing). */
+export interface NlImage { id: string; name: string; bytes: number; width: number; height: number; createdAt: string; url: string }
+
+/** Shrinks a chosen picture in the browser before upload: at most 1200px wide; JPEG, unless a PNG stays under 400KB (sharp drawings, transparency). */
+export async function shrinkImage(file: File, maxWidth = 1200): Promise<{ data: string; width: number; height: number }> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxWidth / bitmap.width);
+  const width = Math.max(1, Math.round(bitmap.width * scale)), height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  if (file.type !== 'image/png') { ctx.fillStyle = '#0b1438'; ctx.fillRect(0, 0, width, height); }
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close?.();
+  let data = file.type === 'image/png' ? canvas.toDataURL('image/png') : '';
+  if (!data || data.length > 400_000 * 4 / 3) {
+    ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#0b1438'; ctx.fillRect(0, 0, width, height);
+    data = canvas.toDataURL('image/jpeg', 0.85);
+  }
+  return { data, width, height };
 }
 export interface NlIssue {
   id: string; name: string; status: 'draft' | 'sending' | 'paused' | 'sent'; statusNote?: string | null; subject: string;
@@ -75,6 +98,7 @@ const ERRORS: Record<string, string> = { 'not-configured': 'שליחת המיי�
       <div class="bar">
         <span class="muted small">כל נמען מקבל מייל נפרד עם הקישורים האישיים שלו בלבד. אין שליחה קבוצתית.</span>
         <span class="actions">
+          <button class="btn small" type="button" (click)="create('hanukkah')" [disabled]="busy()">+ חנוכה: חידת הכספת + 50%</button>
           <button class="btn small" type="button" (click)="create('welcome')" [disabled]="busy()">+ מייל הפתיחה (דוגמה)</button>
           <button class="btn small primary" type="button" (click)="create('blank')" [disabled]="busy()">+ דיוור חדש</button>
         </span>
@@ -126,18 +150,41 @@ const ERRORS: Record<string, string> = { 'not-configured': 'שליחת המיי�
                 <div class="block-head">
                   <label class="check"><input type="checkbox" [checked]="s.show" (change)="set(s, 'show', chk($event))" /> מוצג</label>
                   <select [value]="s.kind" (change)="set(s, 'kind', val($event))" aria-label="סוג האזור">
-                    <option value="text">טקסט / עדכון / הכרזה</option><option value="riddle">חידה עם רמזים</option>
+                    <option value="text">טקסט / עדכון / הכרזה</option><option value="riddle">חידה (רמזים ו/או תמונה)</option><option value="image">תמונה בלבד (באנר פרסום)</option>
                   </select>
                   <span class="grow"></span>
                   <button class="btn small ghost" type="button" (click)="move(i, -1)" [disabled]="i === 0" aria-label="למעלה">▲</button>
                   <button class="btn small ghost" type="button" (click)="move(i, 1)" [disabled]="i === c.sections.length - 1" aria-label="למטה">▼</button>
                   <button class="btn small danger" type="button" (click)="removeSection(i)">הסרה</button>
                 </div>
-                <div class="row2">
-                  <label class="field icon">סמל<input [value]="s.icon" (input)="set(s, 'icon', val($event))" maxlength="8" /></label>
-                  <label class="field">כותרת<input [value]="s.title" (input)="set(s, 'title', val($event))" /></label>
+                @if (s.kind === 'image') {
+                  <label class="field">כותרת פנימית (לא מוצגת במייל; מופיעה בגרסת הטקסט ובסטטיסטיקות)<input [value]="s.title" (input)="set(s, 'title', val($event))" /></label>
+                } @else {
+                  <div class="row2">
+                    <label class="field icon">סמל<input [value]="s.icon" (input)="set(s, 'icon', val($event))" maxlength="8" /></label>
+                    <label class="field">כותרת<input [value]="s.title" (input)="set(s, 'title', val($event))" /></label>
+                  </div>
+                  <label class="field">טקסט<textarea rows="4" [value]="s.text" (input)="set(s, 'text', val($event))"></textarea></label>
+                }
+                <div class="pic">
+                  @if (s.imageUrl) { <img class="thumb" [src]="s.imageUrl" alt="" /> }
+                  <div class="pic-fields">
+                    <div class="pic-bar">
+                      <select (change)="pick(s, $event)" [attr.aria-label]="'בחירת תמונה לאזור ' + (i + 1)">
+                        <option value="">{{ s.imageUrl ? 'החלפת התמונה...' : (s.kind === 'image' ? 'בחירת תמונה מהספרייה...' : 'הוספת תמונה (לא חובה)...') }}</option>
+                        @for (im of images(); track im.id) { <option [value]="im.url">{{ im.name }} · {{ im.width }}×{{ im.height }}</option> }
+                      </select>
+                      <label class="btn small upload" [class.disabled]="uploading()">⬆ העלאת תמונה חדשה
+                        <input type="file" accept="image/jpeg,image/png,image/webp" (change)="upload(s, $event)" [disabled]="uploading()" /></label>
+                      @if (s.imageUrl) { <button class="btn small ghost" type="button" (click)="set(s, 'imageUrl', '')">הסרת התמונה</button> }
+                    </div>
+                    @if (uploading()) { <p class="muted small">מכווצים ומעלים...</p> }
+                    @if (s.imageUrl) {
+                      <label class="field">טקסט חלופי (חובה: מה רואים בתמונה — מוצג למי שהתמונות אצלו כבויות)<input [value]="s.imageAlt" (input)="set(s, 'imageAlt', val($event))" maxlength="300" /></label>
+                      <label class="field">קישור בלחיצה על התמונה (לא חובה; דף באתר כמו /games/hanukkah-oil או כתובת https)<input dir="ltr" [value]="s.imageLink" (input)="set(s, 'imageLink', val($event))" /></label>
+                    }
+                  </div>
                 </div>
-                <label class="field">טקסט<textarea rows="4" [value]="s.text" (input)="set(s, 'text', val($event))"></textarea></label>
                 @if (s.kind === 'riddle') {
                   @for (k of s.clues; track $index; let j = $index) {
                     <div class="clue">
@@ -322,6 +369,14 @@ const ERRORS: Record<string, string> = { 'not-configured': 'שליחת המיי�
     .inline input { flex:1; min-width:0; }
     .send .btn.ghost { margin-top:.6rem; }
     .deliveries { max-height:260px; margin-top:.5rem; }
+    .pic { display:flex; gap:.7rem; align-items:flex-start; margin:.5rem 0 .2rem; padding-top:.5rem; border-top:1px dashed var(--line); }
+    .pic .thumb { width:96px; max-height:120px; object-fit:contain; border-radius:8px; border:1px solid var(--line); background:#060b22; flex:none; }
+    .pic-fields { flex:1; min-width:0; }
+    .pic-bar { display:flex; gap:.4rem; align-items:center; flex-wrap:wrap; }
+    .pic-bar select { flex:1; min-width:180px; }
+    .upload { position:relative; overflow:hidden; cursor:pointer; }
+    .upload input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .upload.disabled { opacity:.5; pointer-events:none; }
     .note { background:rgba(224,185,92,.1); border-right:3px solid var(--gold); padding:.5rem .7rem; border-radius:8px; font-size:.85rem; }
   `],
 })
@@ -345,6 +400,8 @@ export class AdminNewsletterComponent implements OnDestroy {
   previewEmail = signal('');
   width = signal(600);
   noImages = signal(false);
+  images = signal<NlImage[]>([]);
+  uploading = signal(false);
   testEmails = signal('');
   testResult = signal<NlTestResult | null>(null);
   confirmCount = signal('');
@@ -373,6 +430,39 @@ export class AdminNewsletterComponent implements OnDestroy {
   async load() {
     this.error.set(null);
     try { this.list.set(await call<NlList>('GET', '/api/admin/newsletters')); } catch (e) { this.fail(e); }
+    this.loadImages();
+  }
+
+  async loadImages() {
+    try { this.images.set((await call<{ images: NlImage[] }>('GET', '/api/admin/newsletters/images')).images); } catch { /* the list stays as it was */ }
+  }
+
+  /** A picture from the library: the section shows it; the alt text starts from the picture's name. */
+  pick(s: NlSection, e: Event) {
+    const el = e.target as HTMLSelectElement;
+    const url = el.value;
+    el.value = '';
+    if (!url) return;
+    if (!s.imageAlt.trim()) s.imageAlt = this.images().find((x) => x.url === url)?.name ?? '';
+    this.set(s, 'imageUrl', url);
+  }
+
+  /** Uploads a new picture (shrunk here first) and puts it in the section. */
+  async upload(s: NlSection, e: Event) {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { this.error.set('אפשר להעלות תמונת JPG, PNG או WEBP.'); return; }
+    this.uploading.set(true);
+    this.error.set(null);
+    try {
+      const shrunk = await shrinkImage(file);
+      const name = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
+      const image = await call<NlImage>('POST', '/api/admin/newsletters/images', { name, ...shrunk });
+      await this.loadImages();
+      this.set(s, 'imageUrl', image.url);
+    } catch (err) { this.fail(err instanceof Error ? err : new Error('העלאת התמונה נכשלה.')); } finally { this.uploading.set(false); }
   }
 
   async open(id: string) {
@@ -407,7 +497,7 @@ export class AdminNewsletterComponent implements OnDestroy {
     }, 3000);
   }
 
-  async create(from: 'welcome' | 'blank') {
+  async create(from: 'welcome' | 'blank' | 'hanukkah') {
     this.busy.set(true);
     try {
       const r = await call<{ id: string }>('POST', '/api/admin/newsletters', { from });
@@ -436,7 +526,7 @@ export class AdminNewsletterComponent implements OnDestroy {
 
   addSection() {
     const c = this.c()!;
-    c.sections.push({ show: true, kind: 'text', icon: '✨', title: '', text: '', clues: [], question: '', replyNote: '' });
+    c.sections.push({ show: true, kind: 'text', icon: '✨', title: '', text: '', clues: [], question: '', replyNote: '', imageUrl: '', imageAlt: '', imageLink: '' });
     this.set(c, 'sections', c.sections);
   }
   removeSection(i: number) {

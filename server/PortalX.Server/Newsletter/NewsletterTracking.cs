@@ -75,11 +75,18 @@ public sealed class NewsletterTracking(PortalDbContext db, ILogger<NewsletterTra
     public static List<Planned> Plan(NewsletterContent c)
     {
         var list = new List<Planned>();
+        foreach (var (kind, s) in ImageLinks(c))
+            list.Add(new(kind, CategoryOf(s.ImageLink), Short("תמונה: " + (string.IsNullOrWhiteSpace(s.Title) ? s.ImageAlt : s.Title)), s.ImageLink.Trim()));
         if (c.Links.Show) list.Add(new("share", "share", Short(c.Links.ButtonLabel), "personal:share"));
         if (c.Cta.Show) list.Add(new("cta", CategoryOf(c.Cta.Url), Short(c.Cta.Label), c.Cta.Url.Trim()));
         list.Add(new("home", "catalog", "אתר PORTAL-X (בתחתית המייל)", "/"));
         return list;
     }
+
+    /// <summary>The shown sections whose picture is a link, each with its link kind ("image1", "image2"…, in order).</summary>
+    public static IEnumerable<(string Kind, NewsletterSection Section)> ImageLinks(NewsletterContent c) =>
+        c.Sections.Where(s => s.Show && !string.IsNullOrWhiteSpace(s.ImageUrl) && !string.IsNullOrWhiteSpace(s.ImageLink))
+            .Select((s, i) => ($"image{i + 1}", s));
 
     private static string Short(string? s) { s = (s ?? "").Trim(); return s.Length > 120 ? s[..120] : s; }
 

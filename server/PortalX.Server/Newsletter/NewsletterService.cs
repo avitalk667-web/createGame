@@ -150,6 +150,7 @@ public sealed class NewsletterService(PortalDbContext db, UnsubscribeLinks links
             content = NewsletterContent.FromJson(source.ContentJson);
             name = (source.Name + " (עותק)")[..Math.Min(120, source.Name.Length + 7)];
         }
+        else if (req.From == "hanukkah") { content = NewsletterContent.Hanukkah(); name = "חנוכה — הכספת של המכבים + 50% לסוד פך השמן"; }
         else if (req.From == "welcome") { content = NewsletterContent.Welcome(); name = "מייל הפתיחה — ברוכים הבאים"; }
         else { content = NewsletterContent.Blank(); name = "דיוור חדש"; }
         var now = DateTime.UtcNow;

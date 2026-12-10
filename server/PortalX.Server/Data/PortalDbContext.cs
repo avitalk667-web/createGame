@@ -53,6 +53,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
     public DbSet<NewsletterClickEvent> NewsletterClickEvents => Set<NewsletterClickEvent>();
     public DbSet<NewsletterOrderAttribution> NewsletterOrderAttributions => Set<NewsletterOrderAttribution>();
     public DbSet<NewsletterOpenEvent> NewsletterOpenEvents => Set<NewsletterOpenEvent>();
+    public DbSet<NewsletterImage> NewsletterImages => Set<NewsletterImage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -138,6 +139,16 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.HasIndex(x => x.DeliveryId);
             e.HasOne<NewsletterIssue>().WithMany().HasForeignKey(x => x.IssueId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<NewsletterTracker>().WithMany().HasForeignKey(x => x.TrackerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<NewsletterImage>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.ContentType).HasMaxLength(16);
+            e.Property(x => x.CreatedBy).HasMaxLength(64);
+            e.HasIndex(x => x.CreatedAt);
         });
 
         // ---- challenge campaigns ("Challenge 240") and their personal coupons ----

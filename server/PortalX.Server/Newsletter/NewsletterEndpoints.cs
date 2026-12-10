@@ -12,6 +12,16 @@ public static class NewsletterEndpoints
 
         n.MapGet("", async (NewsletterService s) => Results.Ok(await s.ListAsync()));
 
+        // pictures for the mailings (an ad banner, a riddle): uploaded once, then picked in any mailing
+        n.MapGet("/images", async (NewsletterImages s) => Results.Ok(await s.ListAsync()));
+        n.MapPost("/images", async (NewsletterImageUpload req, HttpContext ctx, NewsletterImages s, AdminService audit) =>
+        {
+            var (image, problem) = await s.UploadAsync(req, AdminAuth.Name(ctx.User));
+            if (image == null) return Results.BadRequest(new ApiError("invalid", problem!));
+            await audit.AuditAsync(AdminAuth.Name(ctx.User), "newsletter-image-uploaded", "newsletter-image", image.Id.ToString(), new { image.Name, image.Bytes, image.Width, image.Height });
+            return Results.Ok(new { id = image.Id, image.Name, image.Bytes, image.Width, image.Height, url = NewsletterImages.UrlOf(image.Id, image.ContentType) });
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2_200_000));
+
         n.MapPost("", async (NewsletterCreateRequest req, HttpContext ctx, NewsletterService s, AdminService audit) =>
         {
             var issue = await s.CreateAsync(req);
@@ -98,6 +108,15 @@ public static class NewsletterEndpoints
             ctx.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
             return Results.Redirect(result.Target);
         }).RequireRateLimiting("newsletter-click");
+
+        // a mailing picture: public (an email client fetches it), never changes, so it is cached for good
+        app.MapMethods(NewsletterImages.Path + "{file}", ["GET", "HEAD"], async (string file, HttpContext ctx, NewsletterImages images) =>
+        {
+            if (!NewsletterImages.TryParseFile(file, out var id) || await images.GetAsync(id) is not { } img) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return Results.File(img.Data, img.Type);
+        });
 
         // the invisible picture: always the same transparent GIF, whatever the address (nothing to learn from it)
         app.MapMethods(NewsletterTracking.OpenPath + "{token}", ["GET", "HEAD"], async (string token, HttpContext ctx, NewsletterTracking tracking) =>

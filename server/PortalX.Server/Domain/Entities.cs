@@ -1121,6 +1121,25 @@ public class NewsletterClickEvent
 /// most a few more per email are kept. No IP address; the browser name (cut short) only marks mail scanners and the
 /// picture loaded right on arrival (IsAutomated, with the reason).
 /// </summary>
+/// <summary>
+/// A picture uploaded in the admin area for the mailings (an ad banner, a riddle). Kept in the database because the
+/// server's disk does not survive a deploy; served to everyone at /media/mail/{Id}.jpg|png and never changed afterwards,
+/// so an email already sent always shows the same picture.
+/// </summary>
+public class NewsletterImage
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>"image/jpeg" or "image/png".</summary>
+    public string ContentType { get; set; } = "";
+    public byte[] Data { get; set; } = [];
+    public int Bytes { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string? CreatedBy { get; set; }
+}
+
 public class NewsletterOpenEvent
 {
     public long Id { get; set; }

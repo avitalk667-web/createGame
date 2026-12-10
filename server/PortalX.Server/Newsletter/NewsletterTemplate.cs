@@ -166,11 +166,27 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
         }
 
         // C — the main blocks
+        var imageKinds = NewsletterTracking.ImageLinks(c).ToDictionary(x => x.Section, x => x.Kind);
+        string Picture(NewsletterSection s, int width)
+        {
+            var img = $"<img src=\"{E(Absolute(s.ImageUrl.Trim(), siteUrl))}\" width=\"{width}\" alt=\"{E(s.ImageAlt)}\" style=\"display:block;margin:0 auto;width:100%;max-width:{width}px;height:auto;border:0;outline:none;text-decoration:none;border-radius:14px;font-family:{Font};font-size:16px;font-weight:bold;line-height:1.5;color:{GoldLight};text-align:center;\">";
+            return imageKinds.TryGetValue(s, out var kind)
+                ? $"<a href=\"{E(r.Href(kind, Absolute(s.ImageLink.Trim(), siteUrl)))}\" style=\"display:block;text-decoration:none;\">{img}</a>"
+                : img;
+        }
         foreach (var s in c.Sections.Where(s => s.Show))
         {
+            // a picture alone (an ad banner): the full width of the email, no card around it
+            if (s.Kind == "image")
+            {
+                h.Append(Row(Picture(s, 568), "8px 16px"));
+                continue;
+            }
             var icon = string.IsNullOrWhiteSpace(s.Icon) ? "" : E(s.Icon.Trim()) + "&nbsp; ";
             var inner = new StringBuilder(Ribbon(icon + E(s.Title), 23));
             inner.Append(Rich(s.Text, Ink, 16));
+            if (!string.IsNullOrWhiteSpace(s.ImageUrl))
+                inner.Append($"<div style=\"margin:4px 0 12px;\">{Picture(s, 528)}</div>");
             if (s.Kind == "riddle")
             {
                 foreach (var clue in s.Clues)
@@ -232,7 +248,7 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
 <p style="margin:4px 0 0;font-family:{Font};font-size:15px;font-weight:bold;line-height:1.4;color:{Ink};">ברכישת המשחק "{E(o.GameName)}"</p>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;"><tr><td align="center" bgcolor="#fff7dc" style="background-color:#fff7dc;border:2px dashed {Gold};border-radius:12px;padding:9px 8px;font-family:{Font};font-size:15px;font-weight:bold;color:{Ink};">
-קוד קופון: <span dir="ltr" style="font-family:{Font};font-size:26px;font-weight:bold;letter-spacing:2px;color:#3b1470;">{E(o.Code)}</span>
+קוד קופון: <span dir="ltr" style="display:inline-block;white-space:nowrap;font-family:{Font};font-size:{(o.Code.Length > 8 ? 22 : 26)}px;font-weight:bold;letter-spacing:{(o.Code.Length > 8 ? 1 : 2)}px;color:#3b1470;">{E(o.Code)}</span>
 </td></tr></table>
 {(string.IsNullOrWhiteSpace(o.Note) ? "" : $"<p style=\"margin:8px 0 0;font-family:{Font};font-size:12px;line-height:1.5;color:#e6dcff;\">{E(o.Note)}</p>")}
 </td></tr></table>
@@ -303,10 +319,23 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
             if (!string.IsNullOrWhiteSpace(c.Intro.Text)) t.AppendLine(Plain(c.Intro.Text));
             t.AppendLine();
         }
+        var imageKinds = NewsletterTracking.ImageLinks(c).ToDictionary(x => x.Section, x => x.Kind);
         foreach (var s in c.Sections.Where(s => s.Show))
         {
+            if (s.Kind == "image")
+            {
+                t.AppendLine(string.IsNullOrWhiteSpace(s.Title) ? $"[{s.ImageAlt}]" : $"== {s.Title} ==\n[{s.ImageAlt}]");
+                if (imageKinds.TryGetValue(s, out var k)) t.AppendLine(r.Href(k, Absolute(s.ImageLink.Trim(), siteUrl)));
+                t.AppendLine();
+                continue;
+            }
             t.AppendLine($"== {s.Title} ==");
             if (!string.IsNullOrWhiteSpace(s.Text)) t.AppendLine(Plain(s.Text));
+            if (!string.IsNullOrWhiteSpace(s.ImageUrl))
+            {
+                t.AppendLine($"[{s.ImageAlt}]");
+                if (imageKinds.TryGetValue(s, out var k)) t.AppendLine(r.Href(k, Absolute(s.ImageLink.Trim(), siteUrl)));
+            }
             if (s.Kind == "riddle")
             {
                 foreach (var clue in s.Clues) t.AppendLine($"{clue.Code} — {clue.Text}");

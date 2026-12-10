@@ -42,7 +42,8 @@ public sealed partial class NewsletterContent
 
     public const int MaxSections = 8;
     public const int MaxClues = 10;
-    public static readonly string[] Kinds = ["text", "riddle"];
+    /// <summary>"image": only a full-width picture (an ad banner) with an optional link; its title is for the admin and the plain text.</summary>
+    public static readonly string[] Kinds = ["text", "riddle", "image"];
 
     /// <summary>The first problem in the content, in Hebrew for the admin, or null when it can be saved and sent.</summary>
     public string? Validate()
@@ -58,11 +59,19 @@ public sealed partial class NewsletterContent
         {
             if (!Kinds.Contains(s.Kind)) return "סוג אזור תוכן לא מוכר.";
             if (!s.Show) continue;
-            if (string.IsNullOrWhiteSpace(s.Title)) return "לכל אזור תוכן מוצג צריכה להיות כותרת.";
+            var hasImage = !string.IsNullOrWhiteSpace(s.ImageUrl);
+            if (s.Kind == "image" && !hasImage) return "באזור מסוג תמונה צריך לבחור תמונה.";
+            if (s.Kind != "image" && string.IsNullOrWhiteSpace(s.Title)) return "לכל אזור תוכן מוצג צריכה להיות כותרת.";
             if (Long(s.Title, 120) || Long(s.Text, 5000) || Long(s.Icon, 8) || Long(s.Question, 200) || Long(s.ReplyNote, 200)) return $"האזור \"{s.Title}\" ארוך מדי.";
+            if (hasImage)
+            {
+                if (!NewsletterImages.IsOwnPath(s.ImageUrl) && !IsHttps(s.ImageUrl)) return "תמונה באזור תוכן חייבת להיות תמונה שהועלתה או כתובת https מלאה.";
+                if (string.IsNullOrWhiteSpace(s.ImageAlt) || Long(s.ImageAlt, 300)) return "לכל תמונה צריך טקסט חלופי (מה רואים בה, עד 300 תווים) — מוצג למי שהתמונות אצלו כבויות.";
+                if (!string.IsNullOrWhiteSpace(s.ImageLink) && !IsSitePath(s.ImageLink) && !IsHttps(s.ImageLink)) return "קישור התמונה חייב להתחיל ב־/ (דף באתר) או להיות כתובת https מלאה.";
+            }
             if (s.Kind == "riddle")
             {
-                if (s.Clues.Count == 0) return $"בחידה \"{s.Title}\" אין רמזים.";
+                if (s.Clues.Count == 0 && !hasImage) return $"בחידה \"{s.Title}\" אין רמזים (או תמונה).";
                 if (s.Clues.Count > MaxClues) return $"אפשר עד {MaxClues} רמזים בחידה.";
                 if (s.Clues.Any(c => string.IsNullOrWhiteSpace(c.Code) || Long(c.Code, 12) || Long(c.Text, 200))) return $"בחידה \"{s.Title}\" יש רמז בלי קוד או ארוך מדי.";
             }
@@ -148,6 +157,46 @@ public sealed partial class NewsletterContent
         Offer = new(),
         Cta = new() { Label = "למשחק סוד פך השמן", Url = "/games/hanukkah-oil?coupon=PORTAL10" },
     };
+
+    /// <summary>
+    /// The Hanukkah mailing: the owner's 24-hour ad banner (50% with PORTAL-24) and the "הכספת הסודית של המכבים"
+    /// picture riddle, whose story and four questions are the owner's own wording. The two pictures are picked in the
+    /// editor after uploading them, so a new draft asks for them before it can be saved.
+    /// </summary>
+    public static NewsletterContent Hanukkah() => new()
+    {
+        Subject = "🕎 חידת חנוכה + 50% הנחה לסוד פך השמן — רק עד מחר ב־10:00",
+        Preheader = "הכספת הסודית של המכבים מחכה לפיצוח, והקוד PORTAL-24 נותן חצי מחיר רק עד מחר בבוקר",
+        Intro = new()
+        {
+            Title = "חג אורים שמח!",
+            Text = "הכנו לכם שתי הפתעות לחנוכה: חידה חגיגית לכל המשפחה, ומבצע של 24 שעות בלבד.",
+        },
+        Sections =
+        [
+            new()
+            {
+                Kind = "image", Title = "מבצע 24 שעות: סוד פך השמן",
+                ImageAlt = "סוד פך השמן: 50% הנחה רק ל־24 שעות! קוד קופון PORTAL-24",
+                ImageLink = "/games/hanukkah-oil?coupon=PORTAL-24",
+            },
+            new()
+            {
+                Kind = "riddle", Icon = "🕎", Title = "הכספת הסודית של המכבים",
+                Text = "אתגר חנוכה לכל המשפחה: הסתכלו היטב בחדר האוצר, ספרו את הפריטים שהוסתרו בו ופצחו את קוד הכספת!",
+                ImageAlt = "חידת חנוכה — הכספת הסודית של המכבים. ספרו בחדר האוצר: 1. כמה סביבונים? 2. כמה נרות חנוכה רגילים? 3. כמה סופגניות? 4. כמה פכי שמן? כל מספר הוא ספרה בקוד, לפי סדר השאלות.",
+                Question = "מהו הקוד שפותח את הכספת?",
+                ReplyNote = "פיצחתם? השיבו למייל הזה עם הקוד!",
+            },
+        ],
+        Links = new(),
+        Offer = new()
+        {
+            Title = "מבצע חנוכה", Subtitle = "24 שעות בלבד!", Percent = 50, GameName = "סוד פך השמן", Code = "PORTAL-24",
+            Note = "בתוקף עד מחר, יום שישי 11.12, בשעה 10:00 בבוקר.",
+        },
+        Cta = new() { Label = "לסוד פך השמן בחצי מחיר", Url = "/games/hanukkah-oil?coupon=PORTAL-24" },
+    };
 }
 
 public sealed class NewsletterIntro
@@ -174,6 +223,12 @@ public sealed class NewsletterSection
     public List<NewsletterClue> Clues { get; set; } = [];
     public string Question { get; set; } = "";
     public string ReplyNote { get; set; } = "";
+    /// <summary>An optional picture after the text: an uploaded one ("/media/mail/…") or a full https address.</summary>
+    public string ImageUrl { get; set; } = "";
+    /// <summary>What the picture shows, for readers with pictures off (required with a picture).</summary>
+    public string ImageAlt { get; set; } = "";
+    /// <summary>Optional: a click on the picture opens this page ("/games/…") or https address, through a tracked link.</summary>
+    public string ImageLink { get; set; } = "";
 }
 
 public sealed class NewsletterClue

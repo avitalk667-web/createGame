@@ -88,6 +88,7 @@ builder.Services.AddSingleton(sp => PortalX.Server.Newsletter.NewsletterOptions.
 builder.Services.AddSingleton<PortalX.Server.Newsletter.NewsletterRunner>();
 builder.Services.AddScoped<PortalX.Server.Newsletter.NewsletterService>();
 builder.Services.AddScoped<PortalX.Server.Newsletter.NewsletterTracking>();
+builder.Services.AddScoped<PortalX.Server.Newsletter.NewsletterImages>();
 builder.Services.AddScoped<PortalX.Server.Newsletter.NewsletterStats>();
 builder.Services.AddHostedService<PortalX.Server.Mail.MailRetentionService>();
 builder.Services.AddAdminAuth();
