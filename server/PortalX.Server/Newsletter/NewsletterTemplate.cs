@@ -23,11 +23,17 @@ public sealed record NewsletterRecipient(string Email, string? FirstName, string
 /// <summary>Where the email points: the public site and the one contact address.</summary>
 public sealed record NewsletterSite(string SiteUrl, string ContactEmail, NewsletterRaffle? Raffle = null);
 
-/// <summary>The site's raffle while it is still ahead (the same texts as the site's banner); null = no raffle line.</summary>
-public sealed record NewsletterRaffle(string Prize, string When)
+/// <summary>
+/// The line in the share box about the site's promo (the same texts as the site's banner): the raffle while it is still
+/// ahead, or the gift promo ("כל 3 רכישות…", with no date line); null = no line.
+/// </summary>
+public sealed record NewsletterRaffle(string Prize, string When, string? CustomLine = null)
 {
-    public string Line => $"כל רכישה דרך הקישור האישי = כרטיס להגרלה על {Prize}!";
-    public string WhenLine => $"ההגרלה: {When}";
+    public string Line => CustomLine ?? $"כל רכישה דרך הקישור האישי = כרטיס להגרלה על {Prize}!";
+    public string WhenLine => string.IsNullOrWhiteSpace(When) ? "" : $"ההגרלה: {When}";
+
+    public static NewsletterRaffle Gift(PortalX.Server.Referrals.GiftPromo g) =>
+        new(g.Prize, "", $"כל {g.Every} רכישות דרך הקישור האישי = {g.Prize}!");
 }
 
 /// <summary>
@@ -117,7 +123,7 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
         return $"""
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 12px;"><tr><td align="center" bgcolor="#1a2a66" style="background-color:#1a2a66;border:1px solid {Gold};border-radius:12px;padding:9px 10px;text-align:center;" dir="rtl">
 <p style="margin:0;font-family:{Font};font-size:15px;font-weight:bold;line-height:1.45;color:#ffffff;text-align:center;">🎁 {line}</p>
-<p style="margin:3px 0 0;font-family:{Font};font-size:13px;line-height:1.45;color:#dce8ff;text-align:center;">{E(d.WhenLine)}</p>
+{(d.WhenLine == "" ? "" : $"<p style=\"margin:3px 0 0;font-family:{Font};font-size:13px;line-height:1.45;color:#dce8ff;text-align:center;\">{E(d.WhenLine)}</p>")}
 </td></tr></table>
 """;
     }
@@ -348,7 +354,7 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
         {
             t.AppendLine($"== {c.Links.Title} ==");
             if (!string.IsNullOrWhiteSpace(c.Links.Note)) t.AppendLine(c.Links.Note);
-            if (c.Links.ShowRaffle && site.Raffle is { } d) { t.AppendLine("🎁 " + d.Line); t.AppendLine(d.WhenLine); }
+            if (c.Links.ShowRaffle && site.Raffle is { } d) { t.AppendLine("🎁 " + d.Line); if (d.WhenLine != "") t.AppendLine(d.WhenLine); }
             t.AppendLine($"{c.Links.ButtonLabel}: {r.Href("share", r.CopyPageUrl)}");
             if (!string.IsNullOrWhiteSpace(c.Links.Footnote)) t.AppendLine(c.Links.Footnote);
             t.AppendLine();

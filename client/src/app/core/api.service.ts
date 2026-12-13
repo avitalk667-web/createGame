@@ -26,6 +26,26 @@ export interface Campaign {
   popupTitle: string; popupBody: string; popupCreateLabel: string; popupLaterLabel: string;
   /** The exact moment of the draw (ISO with its offset) and the server's time when this was read, for the countdown. */
   drawAt?: string | null; serverNow?: string;
+  /** Which message the site shows now: "raffle", "gift" (the "every 3 purchases = a game" promo) or null. */
+  showing?: 'raffle' | 'gift' | null;
+  /** The gift promo: how many purchases earn one game (3). Set only when it is the message shown. */
+  every?: number;
+}
+
+/** The gift promo as the server sends it (inside /api/campaign while it is on). */
+interface GiftTexts {
+  every: number; title: string; prize: string; lead: string; body: string; buttonLabel: string;
+  popupTitle: string; popupBody: string; popupCreateLabel: string; popupLaterLabel: string;
+}
+
+/**
+ * The message the site shows, in one shape for the banner, the popup and the pages: the raffle as it is, or — once the
+ * raffle is off and the gift promo is on — the gift promo's texts with no draw date or countdown.
+ */
+export function shownCampaign(raw: Campaign & { gift?: GiftTexts | null }): Campaign {
+  const { gift, ...c } = raw;
+  if (c.showing !== 'gift' || !gift) return c;
+  return { ...c, ...gift, enabled: true, drawLabel: '', drawDate: '', drawAt: null };
 }
 
 /** The visitor's own personal link, remembered in this browser after it was created (shown again in the campaign popup). */
@@ -87,7 +107,7 @@ export class ApiService {
 
   private campaignCache?: Promise<Campaign>;
   campaign() {
-    this.campaignCache ??= this.request<Campaign>('GET', '/api/campaign').catch((e) => {
+    this.campaignCache ??= this.request<Campaign>('GET', '/api/campaign').then(shownCampaign).catch((e) => {
       this.campaignCache = undefined;
       throw e;
     });

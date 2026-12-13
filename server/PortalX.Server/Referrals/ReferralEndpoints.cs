@@ -5,6 +5,8 @@ namespace PortalX.Server.Referrals;
 
 public sealed record ResendLinkRequest(string? Token);
 public sealed record LinkStatusRequest(bool Active);
+/// <summary>Sequence: the gift's number as the admin's screen saw it (1 for the first gift of the link).</summary>
+public sealed record GiftRequest(int Sequence, string? Note = null);
 
 public static class ReferralEndpoints
 {
@@ -89,6 +91,21 @@ public static class ReferralEndpoints
         // the draw: how many tickets each link owner has (admin only; never shown on the public site)
         secured.MapGet("/draw", async (ReferralAdmin admin) => Results.Ok(await admin.DrawAsync()));
 
+        // the "3 purchases = a game" promo, inside the draw tab: mark the next earned gift as given, or take back the last one
+        secured.MapPost("/draw/gifts/{id:guid}/give", async (Guid id, GiftRequest req, HttpContext ctx, ReferralAdmin admin, AdminService s) =>
+        {
+            var name = AdminAuth.Name(ctx.User);
+            var result = await admin.GiveGiftAsync(id, req.Sequence, name, req.Note);
+            if (result == "ok") await s.AuditAsync(name, "referral-gift-given", "referral", id.ToString(), new { req.Sequence });
+            return GiftResult(result);
+        });
+        secured.MapPost("/draw/gifts/{id:guid}/undo", async (Guid id, GiftRequest req, HttpContext ctx, ReferralAdmin admin, AdminService s) =>
+        {
+            var result = await admin.UndoGiftAsync(id, req.Sequence);
+            if (result == "ok") await s.AuditAsync(AdminAuth.Name(ctx.User), "referral-gift-undone", "referral", id.ToString(), new { req.Sequence });
+            return GiftResult(result);
+        });
+
         secured.MapGet("/referrals/{id:guid}", async (Guid id, HttpRequest r, ReferralAdmin admin, SiteOptions site) =>
             await admin.DetailsAsync(id, MailEndpoints.SiteUrl(site, r)) is { } d ? Results.Ok(d) : Results.NotFound(new ApiError("no-link", "הקישור לא נמצא.")));
 
@@ -99,4 +116,12 @@ public static class ReferralEndpoints
             return Results.Ok(new { ok = true });
         });
     }
+
+    private static IResult GiftResult(string result) => result switch
+    {
+        "ok" => Results.Ok(new { ok = true }),
+        "no-link" => Results.NotFound(new ApiError("no-link", "הקישור לא נמצא.")),
+        "none-left" => Results.Json(new ApiError("none-left", "אין לבעל הקישור מתנה שמחכה למימוש."), statusCode: 409),
+        _ => Results.Json(new ApiError("changed", "הנתונים השתנו בינתיים (אולי המתנה כבר סומנה). הרשימה רועננה — בדקו שוב."), statusCode: 409),
+    };
 }

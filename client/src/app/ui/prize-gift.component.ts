@@ -9,7 +9,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'px-prize-gift',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <svg viewBox="0 0 360 300" role="img" [attr.aria-label]="'פרס של ' + amount() + ' במזומן'" focusable="false">
+    <svg viewBox="0 0 360 300" role="img" [attr.aria-label]="label() || 'פרס של ' + amount() + ' במזומן'" focusable="false">
       <defs>
         <radialGradient id="pg-glow" cx="50%" cy="58%" r="50%">
           <stop offset="0" stop-color="#ffe7a3" stop-opacity=".95" />
@@ -116,4 +116,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 export class PrizeGiftComponent {
   /** The prize as the campaign states it (e.g. "888 ₪"). */
   amount = input('888 ₪');
+  /** What the picture says to a screen reader; by default "a prize of {amount} in cash" (the draw). */
+  label = input<string | null>(null);
 }

@@ -168,10 +168,15 @@ export function filterQuery(f: AdminFilters): string {
 export interface DrawList {
   campaign: { enabled: boolean; title: string; prize: string; drawDate: string; drawAt?: string | null };
   totalTickets: number; participants: number;
-  entries: {
-    linkId: string; firstName: string; lastName: string; email: string; status: string; tickets: number;
-    ticketList: { orderNumber: number; productName: string; amount: number; currency: string; paidAt?: string | null }[];
-  }[];
+  /** The "3 purchases = a game" promo: totals over all links (purchases counted since it started). */
+  gift: { enabled: boolean; every: number; startsAt?: string | null; title: string; purchases: number; earned: number; given: number; left: number };
+  entries: DrawEntry[];
+}
+export interface DrawEntry {
+  linkId: string; firstName: string; lastName: string; email: string; status: string; tickets: number;
+  ticketList: { orderNumber: number; productName: string; amount: number; currency: string; paidAt?: string | null }[];
+  giftPurchases: number; giftsEarned: number; giftsGiven: number; giftsLeft: number;
+  giftList: { sequence: number; givenAt: string; givenBy: string; note: string }[] | null;
 }
 
 /** One group of the "טעימה מהפורטל" tab (sessions by the day they started). */
@@ -293,6 +298,10 @@ export class AdminApiService {
     return this.request<TasteStats>('GET', '/api/admin/taste?' + new URLSearchParams({ from, to, bucket }).toString());
   }
   draw() { return this.request<DrawList>('GET', '/api/admin/draw'); }
+  /** Marks the link's next earned gift as given; sequence = the gift's number as this screen saw it (given + 1). */
+  giveGift(linkId: string, sequence: number, note: string) { return this.request<{ ok: boolean }>('POST', `/api/admin/draw/gifts/${linkId}/give`, { sequence, note }); }
+  /** Takes back the last gift marked for the link (sequence = its number). */
+  undoGift(linkId: string, sequence: number) { return this.request<{ ok: boolean }>('POST', `/api/admin/draw/gifts/${linkId}/undo`, { sequence }); }
   referral(id: string) { return this.request<ReferralDetails>('GET', `/api/admin/referrals/${id}`); }
   setReferralActive(id: string, active: boolean) { return this.request<void>('POST', `/api/admin/referrals/${id}/status`, { active }); }
   /** Every question of the home page, the ones the site shipped with included. */

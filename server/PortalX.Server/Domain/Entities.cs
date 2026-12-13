@@ -1122,6 +1122,22 @@ public class NewsletterClickEvent
 /// picture loaded right on arrival (IsAutomated, with the reason).
 /// </summary>
 /// <summary>
+/// One gift game the admin gave a link owner in the "3 purchases = a game of your choice" promo. The admin gives the game
+/// by hand; this row only records that it was given, so the same earned gift is never given twice.
+/// </summary>
+public class ReferralGift
+{
+    public Guid Id { get; set; }
+    public Guid ReferralLinkId { get; set; }
+    /// <summary>1, 2, 3… for each link; unique with the link, so one earned gift can never be marked as given twice.</summary>
+    public int Sequence { get; set; }
+    public DateTime GivenAt { get; set; }
+    public string GivenBy { get; set; } = "";
+    /// <summary>An optional short note by the admin (which game was given).</summary>
+    public string Note { get; set; } = "";
+}
+
+/// <summary>
 /// A picture uploaded in the admin area for the mailings (an ad banner, a riddle). Kept in the database because the
 /// server's disk does not survive a deploy; served to everyone at /media/mail/{Id}.jpg|png and never changed afterwards,
 /// so an email already sent always shows the same picture.

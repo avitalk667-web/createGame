@@ -98,6 +98,7 @@ const ERRORS: Record<string, string> = { 'not-configured': 'שליחת המיי�
       <div class="bar">
         <span class="muted small">כל נמען מקבל מייל נפרד עם הקישורים האישיים שלו בלבד. אין שליחה קבוצתית.</span>
         <span class="actions">
+          <button class="btn small" type="button" (click)="create('winner')" [disabled]="busy()">+ זוכת ההגרלה + משחק במתנה</button>
           <button class="btn small" type="button" (click)="create('hanukkah')" [disabled]="busy()">+ חנוכה: חידת הכספת + 50%</button>
           <button class="btn small" type="button" (click)="create('welcome')" [disabled]="busy()">+ מייל הפתיחה (דוגמה)</button>
           <button class="btn small primary" type="button" (click)="create('blank')" [disabled]="busy()">+ דיוור חדש</button>
@@ -497,7 +498,7 @@ export class AdminNewsletterComponent implements OnDestroy {
     }, 3000);
   }
 
-  async create(from: 'welcome' | 'blank' | 'hanukkah') {
+  async create(from: 'welcome' | 'blank' | 'hanukkah' | 'winner') {
     this.busy.set(true);
     try {
       const r = await call<{ id: string }>('POST', '/api/admin/newsletters', { from });

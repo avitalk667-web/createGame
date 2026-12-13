@@ -2175,6 +2175,38 @@ namespace PortalX.Server.Data.Migrations
                     b.ToTable("ReferralClicks");
                 });
 
+            modelBuilder.Entity("PortalX.Server.Domain.ReferralGift", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("GivenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GivenBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("ReferralLinkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferralLinkId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("ReferralGifts");
+                });
+
             modelBuilder.Entity("PortalX.Server.Domain.ReferralLink", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2786,6 +2818,15 @@ namespace PortalX.Server.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ReferralLinkId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PortalX.Server.Domain.ReferralGift", b =>
+                {
+                    b.HasOne("PortalX.Server.Domain.ReferralLink", null)
+                        .WithMany()
+                        .HasForeignKey("ReferralLinkId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

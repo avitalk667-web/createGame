@@ -44,9 +44,13 @@ public sealed class NewsletterService(PortalDbContext db, UnsubscribeLinks links
 
     private static readonly string[] Done = ["sent", "uncertain", "sending"];
 
-    /// <summary>The site, and its raffle while the draw is still ahead (checked at the moment each email is built).</summary>
+    /// <summary>
+    /// The site, and its promo line: the raffle while the draw is still ahead, otherwise the gift promo while it is on
+    /// (checked at the moment each email is built).
+    /// </summary>
     private NewsletterSite Site(string siteUrl) => new(siteUrl.TrimEnd('/'), site.ContactEmail,
-        campaign.IsOpen(DateTimeOffset.UtcNow) ? new NewsletterRaffle(campaign.Prize, campaign.DrawWhen()) : null);
+        campaign.IsOpen(DateTimeOffset.UtcNow) ? new NewsletterRaffle(campaign.Prize, campaign.DrawWhen())
+        : campaign.Gift.IsOn ? NewsletterRaffle.Gift(campaign.Gift) : null);
 
     /// <summary>The personal referral link of an address, if it has an active one.</summary>
     private Task<ReferralLink?> LinkAsync(string email) =>
@@ -150,6 +154,7 @@ public sealed class NewsletterService(PortalDbContext db, UnsubscribeLinks links
             content = NewsletterContent.FromJson(source.ContentJson);
             name = (source.Name + " (עותק)")[..Math.Min(120, source.Name.Length + 7)];
         }
+        else if (req.From == "winner") { content = NewsletterContent.RaffleWinner(); name = "זוכת ההגרלה + מבצע 3 רכישות = משחק במתנה"; }
         else if (req.From == "hanukkah") { content = NewsletterContent.Hanukkah(); name = "חנוכה — הכספת של המכבים + 50% לסוד פך השמן"; }
         else if (req.From == "welcome") { content = NewsletterContent.Welcome(); name = "מייל הפתיחה — ברוכים הבאים"; }
         else { content = NewsletterContent.Blank(); name = "דיוור חדש"; }

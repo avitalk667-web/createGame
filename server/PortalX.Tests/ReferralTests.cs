@@ -771,6 +771,85 @@ public class ReferralTests
     }
 
     [Fact]
+    public void The_gift_promo_counts_paid_purchases_from_its_start_and_gives_one_game_for_every_three()
+    {
+        var gift = new GiftPromo { Enabled = true, Every = 3, Title = "t", StartsAt = new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.FromHours(2)) };
+        Order Paid(DateTime at) => new() { ReferralLinkId = Guid.NewGuid(), PaidAt = at, Status = OrderStatus.Paid };
+        Assert.False(gift.Counts(Paid(new DateTime(2026, 12, 13, 17, 59, 0, DateTimeKind.Utc))));
+        Assert.True(gift.Counts(Paid(new DateTime(2026, 12, 13, 18, 0, 0, DateTimeKind.Utc))));
+        Assert.False(gift.Counts(new Order { ReferralLinkId = Guid.NewGuid(), PaidAt = DateTime.UtcNow, Status = OrderStatus.Refunded }));
+        Assert.False(gift.Counts(new Order { ReferralLinkId = Guid.NewGuid(), PaidAt = DateTime.UtcNow, Status = OrderStatus.Paid, IsTest = true }));
+        Assert.Equal([0, 0, 1, 1, 1, 2, 2], new[] { 1, 2, 3, 4, 5, 6, 7 }.Select(gift.Earned));
+        // the live file: the draw is over, the gift promo is the message shown
+        var live = CampaignContent.LoadDefault();
+        Assert.Equal("gift", live.Showing);
+        Assert.Equal(3, live.Gift.Every);
+        Assert.Contains("משחק", live.BannerHtml("https://example.org"));
+    }
+
+    [Fact]
+    public async Task A_gift_is_marked_given_once_per_three_purchases_and_a_stale_or_second_click_gives_nothing()
+    {
+        var (f, _, live) = Site_();
+        using var __ = f;
+        var email = Unique("gifts");
+        var token = await NewLinkAsync(f.CreateClient(), email);
+        var linkId = await LinkIdAsync(f, email);
+        var buyer = Browser(f);
+        await OpenLinkAsync(buyer, token);
+        var start = f.Services.GetRequiredService<CampaignContent>().Gift.StartsAt?.UtcDateTime ?? DateTime.UtcNow;
+        var paidAt = (start > DateTime.UtcNow ? start : DateTime.UtcNow).AddMinutes(1);
+        var orders = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            var o = await OrderAsync(buyer, f, "friend@example.org");
+            Assert.Equal("applied:paid", await NotifyAsync(f, live, o, PaymentEventType.Succeeded));
+            orders.Add(o.OrderId);
+        }
+        // paid after the promo started (the live file's start may still be ahead of the test's clock)
+        await DbAsync(f, db => db.Orders.Where(o => orders.Contains(o.Id)).ExecuteUpdateAsync(s => s.SetProperty(o => o.PaidAt, paidAt)));
+
+        var admin = await AdminAsync(f);
+        async Task<JsonElement> Entry() => Assert.Single((await Body(await admin.GetAsync("/api/admin/draw"))).GetProperty("entries").EnumerateArray(),
+            e => e.GetProperty("linkId").GetGuid() == linkId);
+        var e = await Entry();
+        Assert.Equal(4, e.GetProperty("giftPurchases").GetInt32());
+        Assert.Equal(1, e.GetProperty("giftsEarned").GetInt32());
+        Assert.Equal(1, e.GetProperty("giftsLeft").GetInt32());
+
+        // two clicks for the same gift (two tabs, or a double click): one gift, the second one is told the list changed
+        var clicks = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            admin.PostAsJsonAsync($"/api/admin/draw/gifts/{linkId}/give", new { sequence = 1, note = "המכשף" })));
+        Assert.Equal(1, clicks.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(1, clicks.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        e = await Entry();
+        Assert.Equal(1, e.GetProperty("giftsGiven").GetInt32());
+        Assert.Equal(0, e.GetProperty("giftsLeft").GetInt32());
+        Assert.Equal("המכשף", e.GetProperty("giftList")[0].GetProperty("note").GetString());
+        // nothing left to give: no second gift before the 6th purchase
+        var none = await admin.PostAsJsonAsync($"/api/admin/draw/gifts/{linkId}/give", new { sequence = 2 });
+        Assert.Equal(HttpStatusCode.Conflict, none.StatusCode);
+        Assert.Equal("none-left", (await Body(none)).GetProperty("code").GetString());
+
+        // the last mark can be taken back (by its number only), and then given again
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/admin/draw/gifts/{linkId}/undo", new { sequence = 2 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/admin/draw/gifts/{linkId}/undo", new { sequence = 1 })).StatusCode);
+        Assert.Equal(1, (await Entry()).GetProperty("giftsLeft").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/admin/draw/gifts/{linkId}/give", new { sequence = 1 })).StatusCode);
+
+        // a refund after the gift was given never makes the balance negative
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/orders/{orders[0]}/mark-refunded", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/orders/{orders[1]}/mark-refunded", null)).StatusCode);
+        e = await Entry();
+        Assert.Equal(0, e.GetProperty("giftsEarned").GetInt32());
+        Assert.Equal(1, e.GetProperty("giftsGiven").GetInt32());
+        Assert.Equal(0, e.GetProperty("giftsLeft").GetInt32());
+
+        // for the admin only
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.CreateClient().PostAsJsonAsync($"/api/admin/draw/gifts/{linkId}/give", new { sequence = 2 })).StatusCode);
+    }
+
+    [Fact]
     public async Task The_statistics_count_verified_payments_as_revenue_and_keep_orders_games_and_players_apart()
     {
         var (f, _, live) = Site_();

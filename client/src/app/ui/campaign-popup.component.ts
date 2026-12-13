@@ -27,9 +27,9 @@ const SEEN_KEY = 'px_campaign_seen';
         <button class="x" (click)="later()" aria-label="סגירה">✕</button>
         <span class="mark" aria-hidden="true">◉ PORTAL X ◉</span>
         <h2 id="cp-title">{{ c.popupTitle }}</h2>
-        <b class="prize">{{ c.prize }}</b>
+        <b class="prize" [class.long]="c.prize.length > 8">{{ c.prize }}</b>
         <p>{{ c.popupBody }}</p>
-        <p class="draw">{{ c.drawLabel }}: <b>{{ c.drawDate }}</b></p>
+        @if (c.drawDate) { <p class="draw">{{ c.drawLabel }}: <b>{{ c.drawDate }}</b></p> }
         @if (myLink(); as url) {
           <p class="lead">הקישור האישי שלך:</p>
           <div class="link-box">
@@ -55,7 +55,7 @@ const SEEN_KEY = 'px_campaign_seen';
     .x { position:absolute; top:.5rem; inset-inline-end:.5rem; background:none; border:none; color: var(--muted); font-size:1.1rem; cursor:pointer; padding:.4rem; }
     .mark { display:block; direction:ltr; letter-spacing:.25em; font-size:.72rem; color: var(--gold); font-weight:700; }
     h2 { margin:.4rem 0 .2rem; font-family: var(--font-title); color:#fff; font-size:1.4rem; line-height:1.35; }
-    .prize { display:block; font-size:3rem; line-height:1.1; color: var(--gold-2); text-shadow: 0 0 18px rgba(224,185,92,.45); }
+    .prize { display:block; font-size:3rem; line-height:1.1; color: var(--gold-2); text-shadow: 0 0 18px rgba(224,185,92,.45); } .prize.long { font-size:1.8rem; margin:.2rem 0; }
     p { margin:.4rem 0; line-height:1.7; color:#e8ecfb; } .lead { font-weight:700; color: var(--gold-2); } .draw { color:#c9d2ee; font-size:.92rem; } .draw b { color:#fff; }
     .row { display:flex; gap:.5rem; justify-content:center; flex-wrap:wrap; margin-top:.7rem; }
     .link-box { display:flex; gap:.4rem; } .link { flex:1; min-width:0; font-family:monospace; background:#fff6dc; color:#0a1230; border:1px dashed var(--gold); border-radius:10px; padding:.6rem; }

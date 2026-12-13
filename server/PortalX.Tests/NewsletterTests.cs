@@ -152,6 +152,35 @@ public class NewsletterTests
     }
 
     [Fact]
+    public void The_winner_mailing_names_the_winner_with_a_masked_address_and_carries_the_gift_promo()
+    {
+        var c = NewsletterContent.RaffleWinner();
+        Assert.Null(c.Validate());
+        var real = PortalX.Server.Referrals.CampaignContent.LoadDefault();
+        var site = new NewsletterSite(Site, "info.portalx@gmail.com", NewsletterRaffle.Gift(real.Gift));
+        var r = new NewsletterRecipient("a@example.org", "דנה", $"{Site}/my-link/TOKENA", $"{Site}/unsubscribe#t=abc");
+        var html = System.Net.WebUtility.HtmlDecode(NewsletterTemplate.Html(c, r, site));
+        var text = NewsletterTemplate.Text(c, r, site);
+        foreach (var body in new[] { html, text })
+        {
+            Assert.Contains("t58****67@gmail.com", body);
+            Assert.DoesNotContain("t5800967", body);
+            Assert.Contains("תהילה", body);
+            Assert.Contains("חוגגים יום הולדת? יום נישואין?", body);
+            Assert.DoesNotContain("ההגרלה: ", body);
+        }
+        // the gift line in the share box (the prize in gold in the HTML)
+        Assert.Contains("כל 3 רכישות דרך הקישור האישי = <span", html);
+        Assert.Contains(">משחק לבחירה במתנה</span>!", html);
+        Assert.Contains("🎁 כל 3 רכישות דרך הקישור האישי = משחק לבחירה במתנה!", text);
+        // the masked address keeps its asterisks (never read as **bold**), and no coupon block is shown
+        Assert.DoesNotContain("t58<b>", html);
+        Assert.DoesNotContain("PORTAL10", html);
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PORTALX_NEWSLETTER_DUMP")))
+            File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("PORTALX_NEWSLETTER_DUMP")!, "winner.html"), NewsletterTemplate.Html(c, r, site));
+    }
+
+    [Fact]
     public void A_draft_saved_with_the_earlier_two_button_area_gets_the_new_share_wording()
     {
         var old = """{"subject":"x","links":{"show":true,"title":"הקישורים האישיים שלכם","note":"לשיתוף עם חברים ומשפחה","gameId":"hanukkah-oil","gameLabel":"a","siteLabel":"b"}}""";

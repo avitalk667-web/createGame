@@ -61,7 +61,7 @@ public static class ResultsEmailTemplate
         var h = new StringBuilder();
         string E(string s) => HtmlEncode(s);
         // the "friend brings a friend" banner, while the campaign is on
-        var banner = m.Campaign is { Enabled: true } c ? c.EmailHtml(m.SiteUrl) : "";
+        var banner = m.Campaign?.BannerHtml(m.SiteUrl) ?? "";
         h.Append($"""
 <!doctype html>
 <html lang="he" dir="rtl">
@@ -182,10 +182,10 @@ public static class ResultsEmailTemplate
         t.AppendLine();
         t.AppendLine(Summary(m));
         t.AppendLine("לגלות עוד משחקים: " + m.SiteUrl);
-        if (m.Campaign is { Enabled: true } campaign)
+        if (m.Campaign is { Showing: not null } campaign)
         {
             t.AppendLine();
-            t.Append(campaign.EmailText(m.SiteUrl));
+            t.Append(campaign.BannerText(m.SiteUrl));
         }
         t.AppendLine();
         t.AppendLine("קיבלת את המייל הזה כי ביקשת לקבל את תוצאות המשחק.");

@@ -2,9 +2,16 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, Campaign, myLinkStore } from '../core/api.service';
 
-/** The raffle line of the page, or null when there is none or the draw has passed. "20:00" is the hour as written in the file. */
-export function raffleLine(c: Campaign): { prize: string; when: string } | null {
+/** The promo line of the page: the raffle's or the gift promo's. */
+export interface PromoLine { prize: string; when: string; every?: number }
+
+/**
+ * The promo line of the page, or null when there is none or the draw has passed. "20:00" is the hour as written in the
+ * file. The gift promo ("every 3 purchases = a game") has no date: its line carries "every" and an empty "when".
+ */
+export function raffleLine(c: Campaign): PromoLine | null {
   if (!c.enabled || !c.prize) return null;
+  if (c.showing === 'gift') return { prize: c.prize, when: '', every: c.every ?? 3 };
   if (c.drawAt) {
     const now = c.serverNow ? Date.parse(c.serverNow) : Date.now();
     if (!(Date.parse(c.drawAt) > now)) return null;
@@ -31,8 +38,12 @@ export function raffleLine(c: Campaign): { prize: string; when: string } | null 
         <p class="lead">נהניתם מהחוויה? שתפו את החברים והמשפחה!</p>
         @if (raffle(); as r) {
           <div class="raffle">
-            <p class="line">🎁 כל רכישה דרך הקישור האישי = כרטיס להגרלה על <b>{{ r.prize }}</b>!</p>
-            <p class="when">ההגרלה: {{ r.when }}</p>
+            @if (r.every) {
+              <p class="line">🎁 כל {{ r.every }} רכישות דרך הקישור האישי = <b>{{ r.prize }}</b>!</p>
+            } @else {
+              <p class="line">🎁 כל רכישה דרך הקישור האישי = כרטיס להגרלה על <b>{{ r.prize }}</b>!</p>
+              <p class="when">ההגרלה: {{ r.when }}</p>
+            }
           </div>
         }
         <div class="link-box">
@@ -79,7 +90,7 @@ export class MyLinkPage {
   copied = signal(false);
 
   /** The site's raffle, the same wording as the mailing, while the draw is still ahead (by the server's clock). */
-  raffle = signal<{ prize: string; when: string } | null>(null);
+  raffle = signal<PromoLine | null>(null);
 
   constructor() {
     this.load();

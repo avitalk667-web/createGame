@@ -54,6 +54,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
     public DbSet<NewsletterOrderAttribution> NewsletterOrderAttributions => Set<NewsletterOrderAttribution>();
     public DbSet<NewsletterOpenEvent> NewsletterOpenEvents => Set<NewsletterOpenEvent>();
     public DbSet<NewsletterImage> NewsletterImages => Set<NewsletterImage>();
+    public DbSet<ReferralGift> ReferralGifts => Set<ReferralGift>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -141,6 +142,16 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.HasOne<NewsletterTracker>().WithMany().HasForeignKey(x => x.TrackerId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        // ---- the "3 purchases = a game" promo: the gifts the admin marked as given (one row per gift) ----
+        b.Entity<ReferralGift>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.GivenBy).HasMaxLength(64);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.HasIndex(x => new { x.ReferralLinkId, x.Sequence }).IsUnique();
+            e.HasOne<ReferralLink>().WithMany().HasForeignKey(x => x.ReferralLinkId).OnDelete(DeleteBehavior.Restrict);
+        });
         b.Entity<NewsletterImage>(e =>
         {
             e.HasKey(x => x.Id);

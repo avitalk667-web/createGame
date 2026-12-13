@@ -38,7 +38,13 @@ public sealed record ReferralRow(
 
 /// <summary>One person in the draw: the owner of a personal link and the tickets their link earned (one per qualifying purchase).</summary>
 public sealed record DrawTicket(long OrderNumber, string ProductName, decimal Amount, string Currency, DateTime? PaidAt);
-public sealed record DrawEntry(Guid LinkId, string FirstName, string LastName, string Email, string Status, int Tickets, IReadOnlyList<DrawTicket> TicketList);
+/// <summary>
+/// One person in the draw tab. Tickets: one per qualifying purchase (the draw). Gift*: the "3 purchases = a game" promo —
+/// purchases counted since it started, gifts earned (one per full 3), gifts the admin marked as given, and what is left.
+/// </summary>
+public sealed record DrawEntry(Guid LinkId, string FirstName, string LastName, string Email, string Status, int Tickets, IReadOnlyList<DrawTicket> TicketList,
+    int GiftPurchases = 0, int GiftsEarned = 0, int GiftsGiven = 0, int GiftsLeft = 0, IReadOnlyList<GiftGiven>? GiftList = null);
+public sealed record GiftGiven(int Sequence, DateTime GivenAt, string GivenBy, string Note);
 
 /// <summary>
 /// The admin's view of personal links. A purchase counts for a link only when: it came through the link (set at checkout),
@@ -191,20 +197,66 @@ public sealed class ReferralAdmin(PortalDbContext db, CampaignContent campaign)
     {
         var links = await db.ReferralLinks.AsNoTracking().ToListAsync();
         var orders = await db.Orders.AsNoTracking().Where(o => o.ReferralLinkId != null).ToListAsync();
+        var gifts = (await db.ReferralGifts.AsNoTracking().ToListAsync()).ToLookup(g => g.ReferralLinkId);
         var byLink = orders.GroupBy(o => o.ReferralLinkId!.Value).ToDictionary(g => g.Key, g => CampaignContent.Tickets(g));
+        var gift = campaign.Gift;
         var entries = links.Select(l =>
         {
             var tickets = byLink.GetValueOrDefault(l.Id) ?? [];
+            var purchases = tickets.Count(gift.Counts);
+            var given = gifts[l.Id].OrderBy(g => g.Sequence).Select(g => new GiftGiven(g.Sequence, g.GivenAt, g.GivenBy, g.Note)).ToList();
+            var earned = gift.Earned(purchases);
             return new DrawEntry(l.Id, l.FirstName, l.LastName, l.Email, l.Status == ReferralLinkStatus.Active ? "active" : "disabled", tickets.Count,
-                tickets.Select(o => new DrawTicket(o.Number, o.ProductName, o.PriceSnapshot, o.Currency, o.PaidAt)).ToList());
-        }).Where(e => e.Tickets > 0).OrderByDescending(e => e.Tickets).ThenBy(e => e.FirstName).ToList();
+                tickets.Select(o => new DrawTicket(o.Number, o.ProductName, o.PriceSnapshot, o.Currency, o.PaidAt)).ToList(),
+                purchases, earned, given.Count, Math.Max(0, earned - given.Count), given);
+        }).Where(e => e.Tickets > 0 || e.GiftsGiven > 0).OrderByDescending(e => e.Tickets).ThenBy(e => e.FirstName).ToList();
         return new
         {
             campaign = new { campaign.Enabled, campaign.Title, campaign.Prize, campaign.DrawDate, campaign.DrawAt },
             totalTickets = entries.Sum(e => e.Tickets),
-            participants = entries.Count,
+            participants = entries.Count(e => e.Tickets > 0),
+            gift = new
+            {
+                enabled = gift.IsOn, every = gift.Every, startsAt = gift.StartsAt, title = gift.Title,
+                purchases = entries.Sum(e => e.GiftPurchases), earned = entries.Sum(e => e.GiftsEarned),
+                given = entries.Sum(e => e.GiftsGiven), left = entries.Sum(e => e.GiftsLeft),
+            },
             entries,
         };
+    }
+
+    /// <summary>
+    /// Marks the next earned gift of a link as given. <paramref name="sequence"/> is the gift's number as the admin's
+    /// screen saw it (given + 1): a screen that is out of date, a second click or a second admin gets "changed" instead of a
+    /// second gift, and the unique (link, sequence) index stops two requests that arrive together.
+    /// </summary>
+    public async Task<string> GiveGiftAsync(Guid linkId, int sequence, string admin, string? note)
+    {
+        if (!await db.ReferralLinks.AnyAsync(l => l.Id == linkId)) return "no-link";
+        var orders = await db.Orders.AsNoTracking().Where(o => o.ReferralLinkId == linkId).ToListAsync();
+        var earned = campaign.Gift.Earned(CampaignContent.Tickets(orders).Count(campaign.Gift.Counts));
+        var given = await db.ReferralGifts.CountAsync(g => g.ReferralLinkId == linkId);
+        if (sequence != given + 1) return "changed";
+        if (given >= earned) return "none-left";
+        var text = (note ?? "").Trim();
+        db.ReferralGifts.Add(new ReferralGift
+        {
+            Id = Guid.NewGuid(), ReferralLinkId = linkId, Sequence = sequence, GivenAt = DateTime.UtcNow,
+            GivenBy = admin.Length > 64 ? admin[..64] : admin, Note = text.Length > 200 ? text[..200] : text,
+        });
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { return "changed"; }
+        return "ok";
+    }
+
+    /// <summary>Takes back the last gift marked for a link (a mistake); only the last one, and only by its number.</summary>
+    public async Task<string> UndoGiftAsync(Guid linkId, int sequence)
+    {
+        var last = await db.ReferralGifts.Where(g => g.ReferralLinkId == linkId).OrderByDescending(g => g.Sequence).FirstOrDefaultAsync();
+        if (last == null || last.Sequence != sequence) return "changed";
+        db.ReferralGifts.Remove(last);
+        await db.SaveChangesAsync();
+        return "ok";
     }
 
     public async Task<bool> SetStatusAsync(Guid id, bool active)

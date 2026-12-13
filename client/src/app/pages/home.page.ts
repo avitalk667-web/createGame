@@ -63,12 +63,19 @@ import { demoTrack } from '../demo/demo.api';
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18 2a4 4 0 1 1-2.9 6.8l-6.2 3.1a4 4 0 0 1 0 .2l6.2 3.1a4 4 0 1 1-.9 1.8l-6.2-3.1a4 4 0 1 1 0-5.8l6.2-3.1A4 4 0 0 1 18 2Z"/></svg>
           <span>יצירת קישור אישי</span>
         </a>
-        @if (campaignOn()) {
+        @if (campaignOn() && campaign()?.drawAt) {
           <px-draw-countdown class="share-timer" compact [drawAt]="campaign()?.drawAt" [serverNow]="campaign()?.serverNow" />
         }
         <div class="share-text">
           <h2 id="share-title">אהבתם? שתפו את PORTAL X</h2>
-          @if (campaignOn()) {
+          @if (campaignOn() && campaign()?.showing === 'gift') {
+            <!-- the gift promo (after the draw): every 3 paid purchases through the link = a game of your choice -->
+            <p class="promo">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20 7h-2.2A3 3 0 0 0 12 3.8 3 3 0 0 0 6.2 7H4a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h7V7h2v5h7a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Zm-11-.1a1.1 1.1 0 1 1 2-.6V7H9.5a1 1 0 0 1-.5-.1ZM15 7h-2v-.7A1.1 1.1 0 1 1 15 7ZM4 13.5V20a1 1 0 0 0 1 1h6v-7.5H4Zm9 7.5h6a1 1 0 0 0 1-1v-6.5h-7V21Z"/></svg>
+              <span>כל {{ campaign()?.every || 3 }} רכישות דרך הקישור האישי = <b>{{ campaign()?.prize }}</b>!</span>
+            </p>
+            <p class="draw">שתפו את הקישור עם חברים — ועל כל {{ campaign()?.every || 3 }} רכישות, משחק עלינו.</p>
+          } @else if (campaignOn()) {
             <!-- the "friend brings a friend" draw (same terms as the campaign: one ticket for every paid purchase through the link) -->
             <p class="promo">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20 7h-2.2A3 3 0 0 0 12 3.8 3 3 0 0 0 6.2 7H4a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h7V7h2v5h7a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Zm-11-.1a1.1 1.1 0 1 1 2-.6V7H9.5a1 1 0 0 1-.5-.1ZM15 7h-2v-.7A1.1 1.1 0 1 1 15 7ZM4 13.5V20a1 1 0 0 0 1 1h6v-7.5H4Zm9 7.5h6a1 1 0 0 0 1-1v-6.5h-7V21Z"/></svg>
@@ -79,7 +86,9 @@ import { demoTrack } from '../demo/demo.api';
             <p class="lead">צרו קישור אישי ושתפו אותו עם חברים ומכרים.</p>
           }
         </div>
-        @if (campaignOn()) {
+        @if (campaignOn() && campaign()?.showing === 'gift') {
+          <px-prize-gift class="share-gift" amount="משחק" label="משחק לבחירה במתנה" />
+        } @else if (campaignOn()) {
           <px-prize-gift class="share-gift" [amount]="campaign()?.prize || '888 ₪'" />
         }
         <span class="share-brand gold-title" aria-hidden="true">PORTAL X</span>

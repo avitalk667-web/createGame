@@ -197,6 +197,43 @@ public sealed partial class NewsletterContent
         },
         Cta = new() { Label = "לסוד פך השמן בחצי מחיר", Url = "/games/hanukkah-oil?coupon=PORTAL-24" },
     };
+
+    /// <summary>
+    /// The 888 ₪ draw result and the new "3 purchases = a game" promo. The winner is named by first name and a masked
+    /// address only (never the full address); the masked address sits on its own line, so its asterisks are never read as
+    /// **bold**. The share area carries the gift promo's line, and the last block is the owner's own invitation text.
+    /// </summary>
+    public static NewsletterContent RaffleWinner() => new()
+    {
+        Subject = "🎉 יש זוכה בהגרלה על 888 ₪ — ומבצע חדש: משחק במתנה!",
+        Preheader = "מזל טוב לתהילה! ומהיום: כל 3 רכישות דרך הקישור האישי שלכם = משחק לבחירתכם במתנה",
+        Intro = new()
+        {
+            Title = "יש לנו זוכה! 🎉",
+            Text = "הרגע שחיכינו לו הגיע — ההגרלה התקיימה! והכנו לכם גם הפתעה חדשה.",
+        },
+        Sections =
+        [
+            new()
+            {
+                Kind = "text", Icon = "🏆", Title = "הזוכה בהגרלה על 888 ₪",
+                Text = "ההגרלה בין כל משתתפי \"חבר מביא חבר\" התקיימה, והזוכה המאושרת היא:\n\n🎉 **תהילה** 🎉\nt58****67@gmail.com\n\nמזל טוב, תהילה! ותודה ענקית לכל מי ששיתף את הקישור האישי, הזמין חברים והשתתף בהגרלה.",
+            },
+            new()
+            {
+                Kind = "text", Icon = "🎁", Title = "מבצע חדש: חבר מביא חבר — משחק במתנה!",
+                Text = "ממשיכים לחגוג יחד! מהיום, **על כל 3 רכישות של משחקים דרך הקישור האישי שלכם — תקבלו משחק לבחירתכם במתנה.**\n\n• 3 רכישות = משחק אחד במתנה\n• 6 רכישות = 2 משחקים במתנה, וכן הלאה\n• נספרות רכישות ששולמו דרך הקישור האישי שלכם, מהיום והלאה\n\nהעתיקו את הקישור האישי שלכם ושתפו אותו עם חברים ומשפחה. כשתגיעו ל־3 רכישות — ניצור איתכם קשר במייל.\nעוד אין לכם קישור אישי? אפשר ליצור אחד באתר, בכפתור \"יצירת קישור אישי\".",
+            },
+            new()
+            {
+                Kind = "text", Icon = "🎂", Title = "חוגגים יום הולדת? יום נישואין?",
+                Text = "או סתם רוצים ערב מעניין?\n\n**רכשו את אחד ממשחקינו — ותהפכו את הערב לחוויה!** ✨",
+            },
+        ],
+        Links = new(),
+        Offer = new() { Show = false },
+        Cta = new() { Label = "לבחירת משחק", Url = "/#games" },
+    };
 }
 
 public sealed class NewsletterIntro

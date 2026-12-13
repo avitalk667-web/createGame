@@ -26,7 +26,7 @@ public static class ReferralEmailTemplate
         string E(string s) => HtmlEncode(s);
         var h = new StringBuilder();
         // the "friend brings a friend" banner, while the campaign is on
-        var banner = m.Campaign is { Enabled: true } c ? c.EmailHtml(m.SiteUrl) : "";
+        var banner = m.Campaign?.BannerHtml(m.SiteUrl) ?? "";
         h.Append($"""
 <!doctype html>
 <html lang="he" dir="rtl">
@@ -88,7 +88,7 @@ public static class ReferralEmailTemplate
         t.AppendLine("הקישור האישי שלך:");
         t.AppendLine(m.LinkUrl);
         t.AppendLine();
-        if (m.Campaign is { Enabled: true } c) t.AppendLine(c.EmailText(m.SiteUrl));
+        if (m.Campaign is { Showing: not null } c) t.AppendLine(c.BannerText(m.SiteUrl));
         t.AppendLine("תודה שהצטרפת ל-PORTAL X!");
         t.AppendLine();
         t.AppendLine("קיבלת את המייל הזה כי יצרת קישור אישי באתר PORTAL X.");
