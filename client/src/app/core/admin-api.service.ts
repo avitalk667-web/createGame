@@ -37,6 +37,8 @@ export interface FreeGameReport {
   today: { started: number; completed: number; joined: number };
 }
 
+export interface PaymentMode { mode: 'provider' | 'contact'; providerReady: boolean }
+
 export interface AdminOrder {
   id: string; number: number; createdAt: string; email?: string | null; productId: string; productName: string;
   amount: number; originalPrice: number; discount: number; couponCode?: string | null;
@@ -274,6 +276,11 @@ export class AdminApiService {
   enableGame(code: string) { return this.request<{ disabled: boolean; changed: boolean }>('POST', `/api/admin/games/${encodeURIComponent(code)}/enable`); }
   reclaim(code: string) { return this.request<{ code: string; hostClaim?: string | null }>('POST', `/api/admin/games/${encodeURIComponent(code)}/host-claim`); }
   checkOrderPayment(id: string) { return this.request<{ result: string }>('POST', `/api/admin/orders/${id}/check-payment`); }
+  /** How new orders are paid: 'provider' = SUMIT, 'contact' = a request to the site's inbox. */
+  paymentMode() { return this.request<PaymentMode>('GET', '/api/admin/payment-mode'); }
+  setPaymentMode(mode: PaymentMode['mode']) { return this.request<PaymentMode>('PUT', '/api/admin/payment-mode', { mode }); }
+  markOrderPaid(id: string) { return this.request<{ result: string; gameCode?: string | null }>('POST', `/api/admin/orders/${id}/mark-paid`); }
+  cancelOrder(id: string) { return this.request<{ result: string }>('POST', `/api/admin/orders/${id}/cancel`); }
   markOrderRefunded(id: string) { return this.request<{ result: string }>('POST', `/api/admin/orders/${id}/mark-refunded`); }
   csvUrl(f: AdminFilters) { return '/api/admin/orders.csv' + filterQuery(f); }
   games(f: AdminFilters) { return this.request<AdminGame[]>('GET', '/api/admin/games' + filterQuery(f)); }

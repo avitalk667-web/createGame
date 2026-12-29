@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService, orderStore, sessionStore } from '../core/api.service';
 import { AudioService } from '../core/audio.service';
 import { OrderView } from '../core/models';
+import { SiteService } from '../core/site.service';
 import { TreasureChestComponent } from '../ui/treasure-chest.component';
 
 const POLL_MS = 2000;
@@ -54,6 +55,16 @@ const POLL_LIMIT_MS = 90_000;
           } @else {
           @switch (o.status) {
             @case ('pending') {
+              @if (o.provider === 'manual') {
+                <div class="state wait" role="status">
+                  <div>
+                    <b>ההזמנה ממתינה לתשלום</b>
+                    <p>התשלום נעשה בתיאום אישי. אחרי שהוא יתקבל, המשחק ייפתח כאן ויופיע קוד המשחק.</p>
+                    <p>שאלה או עדכון? כתבו אל <a [href]="'mailto:' + site.info().contactEmail" dir="ltr">{{ site.info().contactEmail }}</a> וציינו הזמנה מספר {{ o.number }}.</p>
+                  </div>
+                </div>
+                <button class="btn" (click)="refresh()">בדיקה אם התשלום אושר</button>
+              } @else {
               <div class="state wait" role="status">
                 <span class="spinner" aria-hidden="true"></span>
                 <div>
@@ -64,6 +75,7 @@ const POLL_LIMIT_MS = 90_000;
               @if (pollGaveUp()) {
                 <p class="muted">האישור עדיין לא הגיע. אפשר לרענן בעוד רגע.</p>
                 <button class="btn" (click)="refresh(true)">בדיקה חוזרת</button>
+              }
               }
             }
             @case ('paid') {
@@ -94,7 +106,7 @@ const POLL_LIMIT_MS = 90_000;
           }
           @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
-          @if (o.status === 'paid') {
+          @if (o.status === 'paid' || (o.status === 'pending' && o.provider === 'manual')) {
             <div class="recovery">
               <label for="link">קישור הרכישה שלכם — שמרו אותו כדי לחזור למשחק מכל מכשיר:</label>
               <div class="row">
@@ -136,6 +148,7 @@ export class CheckoutPage implements OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
   private audio = inject(AudioService);
+  site = inject(SiteService);
   orderId = input.required<string>();
   /** Set by the route SUMIT returns to after a cancel. */
   cancelled = input(false);
@@ -153,6 +166,7 @@ export class CheckoutPage implements OnDestroy {
   recoveryLink = computed(() => `${location.origin}/checkout/${this.orderId()}#k=${this.key() ?? ''}`);
 
   constructor() {
+    this.site.load();
     effect(() => this.start(this.orderId()));
   }
 
@@ -197,7 +211,8 @@ export class CheckoutPage implements OnDestroy {
       const stored = orderStore.get(o.id);
       if (stored && !stored.productId) orderStore.save({ ...stored, productId: o.productId, productName: o.productName });
       await this.askProvider(o);
-      if (this.order()?.status === 'pending') {
+      // a payment arranged by contact takes hours, not seconds: no polling
+      if (this.order()?.status === 'pending' && o.provider !== 'manual') {
         if (Date.now() - this.pollStarted < POLL_LIMIT_MS) this.timer = setTimeout(() => this.refresh(), POLL_MS);
         else this.pollGaveUp.set(true);
       }

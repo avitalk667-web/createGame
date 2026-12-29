@@ -747,6 +747,15 @@ public class CommunityLinkRequest
     public DateTime RequestedAt { get; set; }
 }
 
+/// <summary>A choice the admin makes for the whole site (e.g. how new orders are paid). No row = the default.</summary>
+public class SiteSetting
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public DateTime UpdatedAt { get; set; }
+    public string UpdatedBy { get; set; } = "";
+}
+
 /// <summary>Server-only secrets that must survive restarts (e.g. the key that signs unsubscribe links).</summary>
 public class AppSecret
 {

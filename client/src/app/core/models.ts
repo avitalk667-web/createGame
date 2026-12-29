@@ -325,6 +325,8 @@ export interface Product {
   /** Published, priced, playable and a payment provider is active. */
   purchasable: boolean;
   paymentsAvailable: boolean;
+  /** The payment is arranged by contact (the admin's switch), not on a payment page. */
+  contactPayment?: boolean;
   /** The active provider is a sandbox: no real charge. */
   testPayments: boolean;
   /** A free trial game: started without payment (spec 1). */

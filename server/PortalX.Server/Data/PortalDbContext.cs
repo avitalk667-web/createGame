@@ -34,6 +34,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
     public DbSet<ReferralVisit> ReferralVisits => Set<ReferralVisit>();
     public DbSet<ReferralClick> ReferralClicks => Set<ReferralClick>();
     public DbSet<CommunityLinkRequest> CommunityLinkRequests => Set<CommunityLinkRequest>();
+    public DbSet<SiteSetting> SiteSettings => Set<SiteSetting>();
     public DbSet<AppSecret> AppSecrets => Set<AppSecret>();
     public DbSet<MailAccount> MailAccounts => Set<MailAccount>();
     public DbSet<OAuthState> OAuthStates => Set<OAuthState>();
@@ -552,6 +553,14 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.BindingHash).HasMaxLength(64);
             e.Property(x => x.AdminName).HasMaxLength(64);
             e.HasIndex(x => x.ExpiresAt);
+        });
+
+        b.Entity<SiteSetting>(e =>
+        {
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(64);
+            e.Property(x => x.Value).HasMaxLength(200);
+            e.Property(x => x.UpdatedBy).HasMaxLength(64);
         });
 
         b.Entity<AppSecret>(e =>

@@ -10,7 +10,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signa
 import { Router, RouterLink } from '@angular/router';
 import { orderStore, sessionStore } from '../core/api.service';
 import {
-  AdminApiService, AdminFilters, AdminGame, AdminOrder, AdminProduct, CouponRow, CouponUse, CustomerDetails, Dashboard, FaqRow, EmailSetup, MailingFilters, MailingList,
+  AdminApiService, AdminFilters, AdminGame, AdminOrder, AdminProduct, CouponRow, CouponUse, CustomerDetails, Dashboard, PaymentMode, FaqRow, EmailSetup, MailingFilters, MailingList,
   MailingRow, MoneyTotals, ReferralDetails, ReferralFilters, ReferralList } from '../core/admin-api.service';
 import { adminCache, adminDataAt } from '../core/admin-cache';
 
@@ -60,7 +60,7 @@ const HEAD: Record<Tab, { title: string; text: string }> = {
   referrals: { title: 'קישורים שיווקיים', text: 'הקישורים האישיים: כניסות, רכישות מיוחסות, הכנסות ומשחקים חינמיים.' },
   faq: { title: 'שאלות ותשובות', text: 'השאלות שמוצגות בדף הבית: הוספה, עריכה, סדר והסתרה.' },
   draw: { title: 'הגרלה', text: 'מתנות "חבר מביא חבר" (כל 3 רכישות דרך קישור אישי = משחק במתנה) וכרטיסי ההגרלה, מחושבים מההזמנות עצמן בכל טעינה.' },
-  settings: { title: 'הגדרות מערכת', text: 'שליחת מיילים, מדיניות ההסכמה לדיוור ובדיקת החיבור לסליקה.' },
+  settings: { title: 'הגדרות מערכת', text: 'אופן התשלום באתר, שליחת מיילים ומדיניות ההסכמה לדיוור.' },
 };
 
 /** Old addresses (?tab=…) that still arrive, e.g. Google's return to "email-setup", and where they now live. */
@@ -311,6 +311,8 @@ const STATUS: Record<string, string> = {
                       <tr [class.test]="o.isTest">
                         <td class="row-actions">
                           @if (o.provider === 'sumit' && o.status !== 'refunded') { <button class="btn small ghost" type="button" (click)="checkPayment(o)">בדיקה מול SUMIT</button> }
+                          @if (o.provider === 'manual' && (o.status === 'pending' || o.status === 'cancelled')) { <button class="btn small" type="button" (click)="markPaid(o)" [disabled]="busy()">סימון כשולם</button> }
+                          @if (o.provider === 'manual' && o.status === 'pending') { <button class="btn small ghost" type="button" (click)="cancelOrder(o)" [disabled]="busy()">ביטול הזמנה</button> }
                           @if (o.status === 'paid') { <button class="btn small ghost" type="button" (click)="markRefunded(o)">סימון כהוחזר</button> }
                         </td>
                         <td>{{ o.number }}{{ o.isTest ? ' (בדיקה)' : '' }}</td><td>{{ o.createdAt | date: 'd.M.yy HH:mm' }}</td><td dir="ltr">{{ o.email ?? '—' }}</td>
@@ -499,6 +501,29 @@ const STATUS: Record<string, string> = {
               }
             }
             @case ('settings') {
+              <section class="section setup">
+                <h2>אופן התשלום באתר</h2>
+                @if (paymentMode(); as pm) {
+                  <p>מצב נוכחי: <b>{{ pm.mode === 'contact' ? 'פנייה במייל — התשלום בתיאום אישי' : 'תשלום באתר דרך SUMIT' }}</b></p>
+                  <p class="muted small">
+                    @if (pm.mode === 'contact') {
+                      לחיצה על „מעבר לתשלום” פותחת טופס פנייה שמגיע אליכם למייל. אחרי שקיבלתם את התשלום, מסמנים את ההזמנה כשולמה בלשונית „רכישות”, והמשחק נפתח.
+                    } @else {
+                      לחיצה על „מעבר לתשלום” מעבירה לדף התשלום של SUMIT, והמשחק נפתח אוטומטית אחרי התשלום.
+                    }
+                  </p>
+                  <div class="actions-row">
+                    @if (pm.mode === 'contact') {
+                      <button class="btn primary" type="button" (click)="switchPayment('provider')" [disabled]="busy() || !pm.providerReady">חזרה לתשלום דרך SUMIT</button>
+                      @if (!pm.providerReady) { <span class="muted small">SUMIT לא מוגדר בשרת הזה.</span> }
+                    } @else {
+                      <button class="btn primary" type="button" (click)="switchPayment('contact')" [disabled]="busy()">מעבר לתשלום בפנייה במייל</button>
+                    }
+                    <button class="btn" type="button" (click)="sumitCheck()">בדיקת חיבור ל-SUMIT</button>
+                  </div>
+                } @else { <p class="muted">טוענים…</p> }
+                @if (sumitStatus()) { <p class="msg-box ok" role="status">{{ sumitStatus() }}</p> }
+              </section>
               @if (gmailResult(); as g) {
                 <p class="msg-box" [class.ok]="GMAIL_RESULT[g]?.ok" role="status">{{ GMAIL_RESULT[g]?.text ?? ('תוצאת החיבור: ' + g) }}</p>
               }
@@ -545,12 +570,6 @@ const STATUS: Record<string, string> = {
                   <li>הודעות תפעוליות (תוצאות משחק, קופון שהונפק, הקישור האישי) נשלחות בנפרד ואינן דיוור שיווקי.</li>
                 </ul>
                 <div class="actions-row"><button class="btn small" type="button" (click)="go('customers')">ללקוחות ודיוור ‹</button></div>
-              </section>
-              <section class="section setup">
-                <h2>סליקה — SUMIT</h2>
-                <p class="muted small">בדיקת קריאה בלבד: לא מבוצע חיוב ולא נוצר דבר.</p>
-                <div class="actions-row"><button class="btn small" type="button" (click)="sumitCheck()">בדיקת חיבור ל-SUMIT</button></div>
-                @if (sumitStatus()) { <p class="msg-box ok" role="status">{{ sumitStatus() }}</p> }
               </section>
             }
             @case ('customers') {
@@ -1018,6 +1037,7 @@ export class AdminPage {
   edits = signal<Record<string, ProductEdit>>({});
   saved = signal<string | null>(null);
   sumitStatus = signal<string | null>(null);
+  paymentMode = signal<PaymentMode | null>(null);
   freeOpen = signal(false);
   freeProduct = signal('');
   freeRooms = signal<{ code: string; productName: string }[]>([]);
@@ -1260,7 +1280,12 @@ export class AdminPage {
           break;
         }
         case 'coupons': this.coupons.set(await api.coupons()); break;
-        case 'settings': this.emailSetup.set(await api.emailSetup()); break;
+        case 'settings': {
+          const [mode, mail] = await Promise.all([api.paymentMode(), api.emailSetup()]);
+          this.paymentMode.set(mode);
+          this.emailSetup.set(mail);
+          break;
+        }
         case 'referrals':
           if (!this.products().length) this.products.set(await api.products());
           this.referrals.set(await api.referrals(this.rf()));
@@ -1580,9 +1605,45 @@ export class AdminPage {
     } catch (e: any) { this.fail(e); }
   }
 
+  /** Switches how new orders are paid. Orders that already exist stay as they are. */
+  async switchPayment(mode: PaymentMode['mode']) {
+    if (!confirm(mode === 'contact'
+      ? 'לעבור לתשלום בפנייה במייל? מעכשיו מי שילחץ על „מעבר לתשלום” ימלא טופס פנייה, ולא יגיע לדף של SUMIT.'
+      : 'לחזור לתשלום דרך SUMIT? מעכשיו מי שילחץ על „מעבר לתשלום” יעבור לדף התשלום של SUMIT. ודאו קודם שהמנוי ל-API פעיל.')) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      this.paymentMode.set(await this.api.setPaymentMode(mode));
+      this.sumitStatus.set(null);
+    } catch (e: any) { this.fail(e); } finally { this.busy.set(false); }
+    // going back: show at once whether SUMIT really answers
+    if (mode === 'provider' && this.paymentMode()?.mode === 'provider') await this.sumitCheck();
+  }
+
+  /** The money of an order arranged by contact arrived: its game opens and its code is shown, to pass on to the buyer. */
+  async markPaid(o: AdminOrder) {
+    if (!confirm(`לסמן את הזמנה ${o.number} כשולמה (${o.amount} ₪)? המשחק ייפתח, והסכום ייספר בהכנסות. לסמן רק אחרי שהכסף התקבל.`)) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.markOrderPaid(o.id);
+      this.sumitStatus.set(`הזמנה ${o.number} סומנה כשולמה.` + (r.gameCode ? ` קוד המשחק לשליחה ללקוח: ${r.gameCode}` : ''));
+      this.orders.set(await this.api.orders(this.f()));
+    } catch (e: any) { this.fail(e); } finally { this.busy.set(false); }
+  }
+
+  async cancelOrder(o: AdminOrder) {
+    if (!confirm(`לבטל את הזמנה ${o.number}? אם הלקוח השתמש בקופון, הוא ישוחרר. לא נשלחת הודעה ללקוח.`)) return;
+    this.busy.set(true);
+    try {
+      await this.api.cancelOrder(o.id);
+      this.sumitStatus.set(`הזמנה ${o.number} בוטלה.`);
+      this.orders.set(await this.api.orders(this.f()));
+    } catch (e: any) { this.fail(e); } finally { this.busy.set(false); }
+  }
+
   /** Records a refund already made at SUMIT. The order and its game stay in the history. */
   async markRefunded(o: AdminOrder) {
-    if (!confirm(`לסמן את הזמנה ${o.number} כהוחזרה? הסימון לא מחזיר כסף: את ההחזר עצמו מבצעים ב-SUMIT. אחרי הסימון אי אפשר לפתוח משחק עם ההזמנה, והיא לא נספרת בהגרלה.`)) return;
+    if (!confirm(`לסמן את הזמנה ${o.number} כהוחזרה? הסימון לא מחזיר כסף: את ההחזר עצמו מבצעים ${o.provider === 'manual' ? 'ידנית, בדרך שבה התקבל התשלום' : 'ב-SUMIT'}. אחרי הסימון אי אפשר לפתוח משחק עם ההזמנה, והיא לא נספרת בהגרלה.`)) return;
     try {
       await this.api.markOrderRefunded(o.id);
       this.orders.set(await this.api.orders(this.f()));

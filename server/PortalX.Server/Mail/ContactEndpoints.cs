@@ -53,26 +53,27 @@ public static class ContactEndpoints
 
     public const string Sent = "ההודעה נשלחה. תודה! נחזור אליכם במייל.";
 
-    private static IResult Bad(string field, string text) => Results.Json(new ApiError("bad-" + field, text), statusCode: 400);
+    internal static IResult Bad(string field, string text) => Results.Json(new ApiError("bad-" + field, text), statusCode: 400);
 
     /// <summary>One line, no control characters: the name also goes into the subject.</summary>
-    private static string Clean(string? s) =>
+    internal static string Clean(string? s) =>
         new string((s ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
 
-    public static EmailMessage Build(string to, string name, string email, string message)
+    public static EmailMessage Build(string to, string name, string email, string message, string? subject = null, string? title = null)
     {
         string E(string s) => WebUtility.HtmlEncode(s);
-        var subject = $"פנייה מהאתר — {name}";
+        subject ??= $"פנייה מהאתר — {name}";
+        title ??= "פנייה חדשה מחלון \"צור קשר\" באתר PORTAL X";
         var html = $"""
 <div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#222;">
-  <p style="margin:0 0 12px;"><strong>פנייה חדשה מחלון &quot;צור קשר&quot; באתר PORTAL X</strong></p>
+  <p style="margin:0 0 12px;"><strong>{E(title)}</strong></p>
   <p style="margin:0;"><strong>שם:</strong> {E(name)}</p>
   <p style="margin:0 0 12px;"><strong>מייל לחזרה:</strong> <span dir="ltr">{E(email)}</span></p>
   <div style="white-space:pre-wrap;border-right:3px solid #c9a227;padding:8px 12px;background:#faf8f3;">{E(message)}</div>
   <p style="margin:12px 0 0;color:#777;font-size:13px;">אפשר להשיב ישירות למייל הזה — התשובה תגיע אל {E(email)}.</p>
 </div>
 """;
-        var text = $"פנייה חדשה מחלון \"צור קשר\" באתר PORTAL X\n\nשם: {name}\nמייל לחזרה: {email}\n\n{message}\n";
+        var text = $"{title}\n\nשם: {name}\nמייל לחזרה: {email}\n\n{message}\n";
         return new EmailMessage(to, subject, html, text, ReplyTo: email);
     }
 }

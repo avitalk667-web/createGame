@@ -141,7 +141,7 @@ export class ApiService {
 
   /** Guest checkout: the server reads the price from the catalog; the browser only names the product. */
   createOrder(productId: string, email: string | null, couponCode?: string | null) {
-    return this.request<{ orderId: string; number: number; accessKey: string; checkoutUrl: string; isTest: boolean; price: number; discount: number }>(
+    return this.request<{ orderId: string; number: number; accessKey: string; checkoutUrl: string; isTest: boolean; contactPayment?: boolean; price: number; discount: number }>(
       'POST', '/api/orders', { productId, email: email || undefined, couponCode: couponCode || undefined });
   }
 
@@ -162,6 +162,11 @@ export class ApiService {
   /** The contact window: the server sends it to the site's address, with the visitor's address as Reply-To. */
   contact(body: { name: string; email: string; message: string; website?: string }) {
     return this.request<{ ok: boolean; message: string }>('POST', '/api/contact', body);
+  }
+
+  /** "Contact" payment mode: the server emails the request to the site, with the order's details from its own records. */
+  paymentRequest(id: string, key: string, body: { name: string; email: string; phone?: string; method: string; message?: string; website?: string }) {
+    return this.request<{ ok: boolean; message: string }>('POST', `/api/orders/${encodeURIComponent(id)}/payment-request`, body, { 'X-Order-Key': key });
   }
 
   /** End-of-game choices; the seat token goes in the body (or the game's seat cookie), never in the URL. */
@@ -250,6 +255,8 @@ export interface SiteInfo {
   /** Business rule: results are emailed only together with explicit marketing consent (and why, in Hebrew). */
   resultsRequireConsent?: boolean;
   resultsConsentMessage?: string | null;
+  /** The payment is arranged by contact instead of on a payment page. */
+  contactPayment?: boolean;
   /** The treasure chest is switched on (the admin's setting): the site shows its promotion only then. */
   treasureChest?: boolean;
 }

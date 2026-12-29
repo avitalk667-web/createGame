@@ -7,6 +7,7 @@ namespace PortalX.Server.Admin;
 public sealed record AdminLoginRequest(string? Username, string? Password);
 
 public sealed record FreeGameRequest(string? ProductId);
+public sealed record PaymentModeUpdate(string? Mode);
 
 public static class AdminEndpoints
 {
@@ -125,6 +126,43 @@ public static class AdminEndpoints
             var gameCode = await purchases.OpenGameAfterPaidAsync(id);
             await s.AuditAsync(AdminAuth.Name(ctx.User), "order-payment-checked", "order", id.ToString(), new { result, gameCode });
             return Results.Ok(new { result, gameCode });
+        });
+
+        // how new orders are paid: SUMIT, or a request that reaches the site's inbox
+        secured.MapGet("/payment-mode", async (Payments.PaymentModeService mode, Payments.PaymentGateway gateway) => Results.Ok(new
+        {
+            mode = await mode.IsContactAsync() ? Payments.PaymentModeService.Contact : Payments.PaymentModeService.Provider,
+            providerReady = gateway.Available,
+        }));
+
+        secured.MapPut("/payment-mode", async (PaymentModeUpdate u, HttpContext ctx, Payments.PaymentModeService mode, Payments.PaymentGateway gateway) =>
+        {
+            if (u.Mode is not (Payments.PaymentModeService.Contact or Payments.PaymentModeService.Provider))
+                return Results.BadRequest(new ApiError("bad-mode", "בחירה לא מוכרת."));
+            // never leave the site without any way to buy
+            if (u.Mode == Payments.PaymentModeService.Provider && !gateway.Available)
+                return Results.Json(new ApiError("provider-off", "SUMIT לא מוגדר בשרת הזה, ולכן אי אפשר לעבור אליו. התשלום נשאר בפנייה במייל."), statusCode: 409);
+            await mode.SetAsync(u.Mode, AdminAuth.Name(ctx.User));
+            return Results.Ok(new { mode = u.Mode, providerReady = gateway.Available });
+        });
+
+        // the money of an order paid outside the site arrived: the order is paid and its game opens
+        secured.MapPost("/orders/{id:guid}/mark-paid", async (Guid id, HttpContext ctx, AdminService s, Payments.PurchaseService purchases) =>
+        {
+            var (ok, result) = await purchases.SettleManualAsync(id, paid: true);
+            if (!ok) return Results.Json(new ApiError(result, "אפשר לסמן כשולמה רק הזמנה בתיאום אישי שעדיין לא שולמה."), statusCode: 409);
+            var gameCode = await purchases.OpenGameAfterPaidAsync(id);
+            await s.AuditAsync(AdminAuth.Name(ctx.User), "order-marked-paid", "order", id.ToString(), new { gameCode });
+            return Results.Ok(new { result, gameCode });
+        });
+
+        // such an order will not be paid: it closes and its coupon is free again
+        secured.MapPost("/orders/{id:guid}/cancel", async (Guid id, HttpContext ctx, AdminService s, Payments.PurchaseService purchases) =>
+        {
+            var (ok, result) = await purchases.SettleManualAsync(id, paid: false);
+            if (!ok) return Results.Json(new ApiError(result, "אפשר לבטל רק הזמנה בתיאום אישי שממתינה לתשלום."), statusCode: 409);
+            await s.AuditAsync(AdminAuth.Name(ctx.User), "order-cancelled", "order", id.ToString());
+            return Results.Ok(new { result });
         });
 
         // records a refund already made at the provider: the game can no longer be opened, the history stays

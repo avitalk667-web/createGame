@@ -3,7 +3,8 @@ import { Location } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { HelpMenuComponent } from '../ui/help-menu.component';
 import { HelpService } from '../core/help.service';
-import { GUIDE } from './guide-content';
+import { SiteService } from '../core/site.service';
+import { GUIDE, GUIDE_CONTACT_PAYMENT } from './guide-content';
 import { GuideShot } from './guide.model';
 
 /**
@@ -261,13 +262,19 @@ export class GuidePage implements AfterViewInit, OnDestroy {
   help = inject(HelpService);
   private location = inject(Location);
   private router = inject(Router);
-  readonly chapters = GUIDE;
+  private site = inject(SiteService);
+  /** The same chapters either way; only the payment step differs. */
+  get chapters() { return this.site.info().contactPayment ? GUIDE_CONTACT_PAYMENT : GUIDE; }
   active = signal(GUIDE[0].id);
   activeIndex = signal(0);
   progress = signal(0);
   zoom = signal<GuideShot | null>(null);
   private sections = viewChildren<ElementRef<HTMLElement>>('chapter');
   private spy?: IntersectionObserver;
+
+  constructor() {
+    this.site.load();
+  }
 
   ngAfterViewInit() {
     if (typeof IntersectionObserver !== 'function') return;

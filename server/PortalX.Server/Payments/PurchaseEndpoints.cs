@@ -39,6 +39,8 @@ public static class PurchaseEndpoints
                 accessKey = created.AccessKey,
                 checkoutUrl = created.CheckoutUrl,
                 isTest = created.Order.IsTest,
+                // paid outside the site: the page goes on to the payment request instead of a payment page
+                contactPayment = created.Order.Provider == ManualPaymentProvider.ProviderName,
                 originalPrice = created.Order.OriginalPrice,
                 discount = created.Order.DiscountAmount,
                 price = created.Order.PriceSnapshot,

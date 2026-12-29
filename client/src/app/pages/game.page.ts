@@ -10,6 +10,7 @@ import { pendingCoupon } from '../challenge/challenge.service';
 import { CAMPAIGN_RETURN_KEY } from '../demo/demo.api';
 import { SiteService } from '../core/site.service';
 import { TreasurePromoComponent } from '../ui/treasure-promo.component';
+import type { PaymentRequestState } from './payment-request.page';
 
 /** /games/:id — one product: large image, what's included, players, price and the next step (spec §2). */
 @Component({
@@ -304,6 +305,10 @@ export class GamePage {
     }
   }
 
+  private askForPayment(p: Product, state: PaymentRequestState) {
+    return this.router.navigate(['/payment-request', p.id], { state });
+  }
+
   /** Creates the order on the server (price from the catalog) and moves on to the provider's payment page. */
   async pay(p: Product) {
     this.audio.unlock();
@@ -311,9 +316,12 @@ export class GamePage {
     this.busy.set(true);
     this.error.set(null);
     try {
+      // the payment is arranged by contact: the order opens only when the request is sent
+      if (p.contactPayment) return void (await this.askForPayment(p, { email: this.email().trim(), coupon: this.quote()?.code }));
       const o = await this.api.createOrder(p.id, this.email().trim() || null, this.quote()?.code);
       orderStore.save({ orderId: o.orderId, key: o.accessKey, productId: p.id, productName: p.name, createdAt: new Date().toISOString() });
-      if (o.checkoutUrl.startsWith('/')) await this.router.navigateByUrl(o.checkoutUrl);
+      if (o.contactPayment) await this.askForPayment(p, { email: this.email().trim(), orderId: o.orderId });
+      else if (o.checkoutUrl.startsWith('/')) await this.router.navigateByUrl(o.checkoutUrl);
       else window.location.assign(o.checkoutUrl);
     } catch (e: any) {
       this.error.set(e.message);

@@ -8,6 +8,7 @@ export const routes: Routes = [
   { path: 'checkout/:orderId', loadComponent: () => import('./pages/checkout.page').then((m) => m.CheckoutPage), title: 'הרכישה שלכם — PORTAL X' },
   // SUMIT returns the buyer here after pressing cancel on its payment page
   { path: 'checkout/:orderId/cancelled', data: { cancelled: true }, loadComponent: () => import('./pages/checkout.page').then((m) => m.CheckoutPage), title: 'הרכישה שלכם — PORTAL X' },
+  { path: 'payment-request/:productId', loadComponent: () => import('./pages/payment-request.page').then((m) => m.PaymentRequestPage), title: 'תשלום בתיאום אישי — PORTAL X' },
   { path: 'sandbox-pay/:session', loadComponent: () => import('./pages/sandbox-pay.page').then((m) => m.SandboxPayPage), title: 'תשלום בדיקה — PORTAL X' },
   { path: 'demo', loadComponent: () => import('./demo/demo.page').then((m) => m.DemoPage), title: 'טעימה מהפורטל — PORTAL X' },
   { path: 'share',loadComponent: () => import('./pages/share.page').then((m) => m.SharePage), title: 'יצירת קישור אישי — PORTAL X' },

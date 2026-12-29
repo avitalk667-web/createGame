@@ -26,12 +26,13 @@ public sealed record WebhookOutcome(WebhookStatus Status, string Result);
 /// </summary>
 public sealed class PurchaseService(
     PortalDbContext db, PaymentGateway gateway, ScenarioCatalog scenarios, RoomService rooms, CouponService coupons,
-    IHostEnvironment env, ILogger<PurchaseService> logger, SumitSweepSignal sweepSignal, PortalX.Server.Treasure.TreasureService treasure)
+    IHostEnvironment env, ILogger<PurchaseService> logger, SumitSweepSignal sweepSignal, PortalX.Server.Treasure.TreasureService treasure,
+    PaymentModeService mode)
 {
     public static bool IsPlayable(Product p, ScenarioCatalog scenarios) => p.ScenarioId != null && scenarios.Find(p.ScenarioId) != null;
 
-    public static bool IsPurchasable(Product p, ScenarioCatalog scenarios, PaymentGateway gateway) =>
-        p.Status == ProductStatus.Published && !p.IsFree && p.PriceIls is > 0 && IsPlayable(p, scenarios) && gateway.Available
+    public static bool IsPurchasable(Product p, ScenarioCatalog scenarios, bool paymentsOpen) =>
+        p.Status == ProductStatus.Published && !p.IsFree && p.PriceIls is > 0 && IsPlayable(p, scenarios) && paymentsOpen
         && SaleWindow.State(p, DateTime.UtcNow) == SaleWindow.Open;
 
     // ------------------------------------------------------------------ orders
@@ -51,7 +52,9 @@ public sealed class PurchaseService(
             return (null, new ServiceError(409, "no-price", "המחיר של המשחק הזה טרם נקבע, ולכן אי אפשר לרכוש אותו עדיין."));
         if (!IsPlayable(product, scenarios))
             return (null, new ServiceError(409, "not-available", "המשחק עדיין לא זמין לרכישה."));
-        if (gateway.Provider is not { } provider)
+        // "contact" mode: nothing is opened at the provider. The admin's own trial purchase always goes to the provider itself.
+        var provider = !adminTrial && await mode.IsContactAsync() ? ManualPaymentProvider.Instance : gateway.Provider;
+        if (provider == null)
             return (null, new ServiceError(503, "payments-unavailable", "התשלום באתר עדיין לא פתוח. נסו שוב מאוחר יותר."));
 
         email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
@@ -200,6 +203,21 @@ public sealed class PurchaseService(
 
     /// <summary>Applies a verified notification exactly once. Returns what happened (also stored on the event).</summary>
     public Task<string> ApplyAsync(IPaymentProvider provider, PaymentNotification n) => ApplyAsync(provider.Name, provider.IsTest, n);
+
+    /// <summary>
+    /// The admin received the money of an order paid outside the site (or gave the order up). Only for such orders:
+    /// an order of a real provider becomes paid only when that provider confirms it.
+    /// </summary>
+    public async Task<(bool Ok, string Result)> SettleManualAsync(Guid orderId, bool paid)
+    {
+        var order = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null) return (false, "no-order");
+        if (order.Provider != ManualPaymentProvider.ProviderName) return (false, "not-manual");
+        var result = await ApplyAsync(order.Provider, order.IsTest, new PaymentNotification(
+            $"admin-{(paid ? "paid" : "cancelled")}:{order.Id}", paid ? PaymentEventType.Succeeded : PaymentEventType.Cancelled,
+            order.ProviderSessionId ?? "", order.Id, null, order.PriceSnapshot, order.Currency, order.IsTest, Source: "admin"));
+        return (result == (paid ? "applied:paid" : "applied:cancelled"), result);
+    }
 
     /// <summary>The admin records a refund made at the provider. The order, its game and its results all stay on record.</summary>
     public async Task<(bool Ok, string Result)> MarkRefundedAsync(Guid orderId)

@@ -1,4 +1,4 @@
-import { GuideChapter } from './guide.model';
+import { GuideChapter, GuideStep } from './guide.model';
 
 const W = 1440;
 const H = 900;
@@ -419,3 +419,16 @@ export const GUIDE: GuideChapter[] = [
     ],
   },
 ];
+
+/** The "משלמים" step while the payment is arranged by contact (the admin's switch) instead of on a payment page. */
+const CONTACT_PAY_STEP: GuideStep = {
+  title: 'משלמים',
+  text: [
+    'הכפתור „מעבר לתשלום” פותח טופס פנייה קצר: שם, מייל, אופן התשלום המועדף, ואם נוח לכם גם טלפון. לוחצים „שליחת הפנייה” ומקבלים מספר הזמנה.',
+    'אנחנו יוצרים אתכם קשר ומתאמים את התשלום — בביט, בהעברה בנקאית או בדרך אחרת. אחרי שהתשלום מתקבל, המשחק נפתח בעמוד ההזמנה.',
+  ],
+  tip: 'שמרו את „קישור הרכישה” שבעמוד ההזמנה, כדי לחזור אליו מכל מכשיר אחרי התשלום.',
+};
+
+export const GUIDE_CONTACT_PAYMENT: GuideChapter[] = GUIDE.map((c) =>
+  c.id !== 'buy' ? c : { ...c, steps: c.steps.map((s) => (s.title === CONTACT_PAY_STEP.title ? CONTACT_PAY_STEP : s)) });

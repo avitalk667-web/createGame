@@ -46,6 +46,7 @@ builder.Services.AddSingleton(sp => PaymentGateway.Create(
     () => SumitPaymentProvider.TryCreate(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<PortalX.Server.Mail.SiteOptions>(),
         sp.GetRequiredService<IHostEnvironment>(), sp.GetRequiredService<SumitHttp>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Payments"))));
 builder.Services.AddScoped<CouponService>();
+builder.Services.AddScoped<PaymentModeService>();
 builder.Services.AddScoped<PurchaseService>();
 builder.Services.AddScoped<SumitReconciler>();
 builder.Services.AddSingleton<SumitSweepSignal>();
@@ -175,6 +176,9 @@ builder.Services.AddRateLimiter(o =>
     // the contact form: a few messages per address, so it cannot be used to flood the site's inbox
     o.AddPolicy("contact", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "x",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Limit(ctx, "RateLimits:ContactPer10Minutes", 3), Window = TimeSpan.FromMinutes(10) }));
+    // the payment request sends an email as well; a little wider than the contact form, because buyers retry
+    o.AddPolicy("payment-request", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "x",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = Limit(ctx, "RateLimits:PaymentRequestPer10Minutes", 6), Window = TimeSpan.FromMinutes(10) }));
     o.AddPolicy("admin-login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "x",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Limit(ctx, "RateLimits:AdminLoginPerMinute", 10), Window = TimeSpan.FromMinutes(1) }));
 });
@@ -240,20 +244,24 @@ api.MapGet("/scenarios/{id}", (string id, ScenarioCatalog catalog) =>
     catalog.Find(id) is { } s ? Results.Content(Snapshots.PublicScenario(s).ToJsonString(ScenarioCatalog.JsonOptions), "application/json; charset=utf-8") : Results.NotFound());
 
 // Shared catalog of purchasable games (spec §1): only published products, price from the server.
-api.MapGet("/products", async (PortalDbContext db, ScenarioCatalog scenarios, PaymentGateway gateway) =>
-    (await db.Products.AsNoTracking().Where(p => p.Status == PortalX.Server.Domain.ProductStatus.Published)
+api.MapGet("/products", async (PortalDbContext db, ScenarioCatalog scenarios, PaymentGateway gateway, PaymentModeService mode) =>
+{
+    var contact = await mode.IsContactAsync();
+    return (await db.Products.AsNoTracking().Where(p => p.Status == PortalX.Server.Domain.ProductStatus.Published)
         .OrderBy(p => p.SortOrder).ToListAsync())
         // a game scheduled to open later appears before then only when the admin chose so
-        .Where(p => SaleWindow.Visible(p, DateTime.UtcNow)).Select(p => ProductView.Build(p, scenarios, gateway)));
+        .Where(p => SaleWindow.Visible(p, DateTime.UtcNow)).Select(p => ProductView.Build(p, scenarios, gateway, contact));
+});
 
-api.MapGet("/products/{id}", async (string id, PortalDbContext db, ScenarioCatalog scenarios, PaymentGateway gateway) =>
+api.MapGet("/products/{id}", async (string id, PortalDbContext db, ScenarioCatalog scenarios, PaymentGateway gateway, PaymentModeService mode) =>
     await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.Status == PortalX.Server.Domain.ProductStatus.Published) is { } p
         && SaleWindow.Visible(p, DateTime.UtcNow)
-        ? Results.Ok(ProductView.Build(p, scenarios, gateway))
+        ? Results.Ok(ProductView.Build(p, scenarios, gateway, await mode.IsContactAsync()))
         : Results.NotFound(new ApiError("no-product", "המשחק לא נמצא.")));
 
 // Group games are opened only through a paid order (POST /api/orders/{id}/game) — no free room creation.
 api.MapPurchaseEndpoints(app.Services.GetRequiredService<PaymentGateway>());
+api.MapContactPaymentEndpoints();
 api.MapSiteEndpoints();
 PortalX.Server.Mail.MailEndpoints.MapMailEndpoints(api);
 PortalX.Server.Mail.ContactEndpoints.MapContactEndpoints(api);

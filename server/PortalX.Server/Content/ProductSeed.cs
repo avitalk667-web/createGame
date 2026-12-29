@@ -137,7 +137,7 @@ public static class ProductPricing
 /// <summary>Public view of a product for the catalog pages.</summary>
 public static class ProductView
 {
-    public static object Build(Product p, ScenarioCatalog scenarios, Payments.PaymentGateway gateway)
+    public static object Build(Product p, ScenarioCatalog scenarios, Payments.PaymentGateway gateway, bool contactPayment)
     {
         var playable = Payments.PurchaseService.IsPlayable(p, scenarios);
         return new
@@ -155,9 +155,11 @@ public static class ProductView
             // the game content exists on the server and can be played
             Playable = playable,
             PriceSet = p.PriceIls is > 0,
-            Purchasable = Payments.PurchaseService.IsPurchasable(p, scenarios, gateway),
-            PaymentsAvailable = gateway.Available,
-            TestPayments = gateway.Provider?.IsTest ?? false,
+            Purchasable = Payments.PurchaseService.IsPurchasable(p, scenarios, contactPayment || gateway.Available),
+            PaymentsAvailable = contactPayment || gateway.Available,
+            // the payment is arranged with the site by contact, not on a payment page
+            ContactPayment = contactPayment,
+            TestPayments = !contactPayment && (gateway.Provider?.IsTest ?? false),
             // "open", "scheduled" or "paused"; a scheduled game shows its opening time (Israel time)
             SaleState = Payments.SaleWindow.State(p, DateTime.UtcNow),
             SaleOpensAt = p.SaleOpensAt,
